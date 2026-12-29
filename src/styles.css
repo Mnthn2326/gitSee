@@ -863,6 +863,12 @@ pre,
   background: var(--accent-soft);
 }
 
+.fx-row-folder-btn {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
 .fx-row-folder {
   background: var(--bg);
 }
@@ -1687,6 +1693,12 @@ pre,
   .status-controls {
     width: 100%;
     justify-content: flex-end;
+  }
+
+  .status-branch {
+    max-width: 148px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .header-center {

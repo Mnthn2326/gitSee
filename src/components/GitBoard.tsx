@@ -518,7 +518,7 @@ export function GitBoard({
               fill="#3b5f9e"
             >
               <title>{`Branches: ${localBranches.join(', ')}`}</title>
-              {localBranches.length} branches ({truncateBranch(localBranches[0], 9)}…)
+              {localBranches.length} branches ({truncateBranch(localBranches[0], 10)})
             </text>
           )}
 

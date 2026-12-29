@@ -291,7 +291,7 @@ export function FileExplorer({
                 >
                   <button
                     type="button"
-                    className="fx-row-main"
+                    className="fx-row-main fx-row-folder-btn"
                     onClick={() =>
                       setCollapsed((prev) => ({ ...prev, [item.path]: !prev[item.path] }))
                     }
