@@ -218,7 +218,7 @@ export function TerminalInput({
             setHistoryIndex(null);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="git status  (↑ history · Tab complete)"
+          placeholder="git status (Tab completes)"
           aria-label="Git command input"
           spellCheck={false}
           autoComplete="off"

@@ -88,6 +88,11 @@ function truncateCardName(name: string, maxLen = 16): string {
   return `…${name.slice(-(maxLen - 1))}`;
 }
 
+function truncateBranch(name: string, maxLen = 11): string {
+  if (name.length <= maxLen) return name;
+  return `${name.slice(0, maxLen - 1)}…`;
+}
+
 function FileCardSvg({
   x,
   y,
@@ -472,10 +477,11 @@ export function GitBoard({
 
         {/* Zone 3: Local Repo */}
         <g transform={`translate(${localZone.x + ZONE_W / 2}, ${ZONE_Y + 86})`}>
+          <title>{`HEAD → ${displayState.headBranch}`}</title>
           <rect
-            x={-72}
+            x={-84}
             y={-14}
-            width={144}
+            width={168}
             height={26}
             rx={13}
             fill={playerColor ?? '#1d4ed8'}
@@ -483,18 +489,18 @@ export function GitBoard({
             strokeWidth={2}
           />
           <text
-            x={playerAvatar ? 10 : 0}
+            x={playerAvatar ? 12 : 0}
             y={3}
             textAnchor="middle"
             fontFamily="'Recursive Variable', ui-monospace, monospace"
-            fontSize={10.5}
+            fontSize={10}
             fontWeight={700}
             fill="#ffffff"
           >
-            HEAD → {displayState.headBranch}
+            HEAD → {truncateBranch(displayState.headBranch, 10)}
           </text>
           {playerAvatar && (
-            <g transform="translate(-57, -1)">
+            <g transform="translate(-69, -1)">
               <circle cx={0} cy={0} r={10} fill="#ffffff" stroke="#182230" strokeWidth={1.6} />
               <text x={0} y={4} textAnchor="middle" fontSize={11}>
                 {playerAvatar}
@@ -508,10 +514,11 @@ export function GitBoard({
               y={26}
               textAnchor="middle"
               fontFamily="'Recursive Variable', ui-monospace, monospace"
-              fontSize={9.5}
+              fontSize={9}
               fill="#3b5f9e"
             >
-              Branches: {localBranches.slice(0, 3).join(', ')}
+              <title>{`Branches: ${localBranches.join(', ')}`}</title>
+              {localBranches.length} branches ({truncateBranch(localBranches[0], 9)}…)
             </text>
           )}
 

@@ -354,25 +354,29 @@ export function FileExplorer({
                   onClick={() => onSelectFile(item.path)}
                   title={`Click to edit ${item.path} (${formatBytes(bytes)})`}
                 >
-                  <span className="fx-file-dot" aria-hidden="true" />
-                  <span className="fx-name">{label}</span>
-                  <span className={`fx-badge ${badge.className}`}>{badge.label}</span>
-                  {(editingPresence?.[item.path] ?? []).map((editor) => (
-                    <span
-                      key={`${item.path}-${editor.playerName}`}
-                      className="fx-editing-pill"
-                      style={{ borderColor: editor.color, color: editor.color }}
-                      title={
-                        editor.playerName === 'You'
-                          ? `You are editing ${item.path}`
-                          : `${editor.playerName} is editing ${item.path}`
-                      }
-                    >
-                      {editor.avatar ? `${editor.avatar} ` : ''}
-                      {editor.playerName} editing
-                    </span>
-                  ))}
-                  <span className="fx-size">{formatBytes(bytes)}</span>
+                  <span className="fx-line-top">
+                    <span className="fx-file-dot" aria-hidden="true" />
+                    <span className="fx-name">{label}</span>
+                    <span className="fx-size">{formatBytes(bytes)}</span>
+                  </span>
+                  <span className="fx-line-meta">
+                    <span className={`fx-badge ${badge.className}`}>{badge.label}</span>
+                    {(editingPresence?.[item.path] ?? []).map((editor) => (
+                      <span
+                        key={`${item.path}-${editor.playerName}`}
+                        className="fx-editing-pill"
+                        style={{ borderColor: editor.color, color: editor.color }}
+                        title={
+                          editor.playerName === 'You'
+                            ? `You are editing ${item.path}`
+                            : `${editor.playerName} is editing ${item.path}`
+                        }
+                      >
+                        {editor.avatar ? `${editor.avatar} ` : ''}
+                        {editor.playerName} editing
+                      </span>
+                    ))}
+                  </span>
                 </button>
                 <div className="fx-row-actions">
                   <button
