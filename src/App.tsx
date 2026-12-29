@@ -16,8 +16,8 @@ const DEFAULT_BANNER: BannerState = {
   tone: 'idle',
   command: null,
   explanation:
-    'Type `git add index.html` (or click a chip below) to watch a file snapshot slide from Working Folder into Staging.',
-  hint: 'Git is simulated safely here. Try `git add .` too—watch what happens to `.env`!',
+    'Try `git status`, `git add index.html`, `git commit -m "Add home"`, `git switch -c feat`, `git stash`, or `git push`.',
+  hint: 'All v1 Git commands & GitHub `gh` PR actions animate across the five zones—simulated safely with no shell execution.',
 };
 
 export function App() {
@@ -54,16 +54,16 @@ export function App() {
     useSlowMo: boolean,
   ) {
     clearTimers();
-    const copied = events.filter(
-      (e): e is Extract<EngineEvent, { type: 'FILE_COPIED' }> => e.type === 'FILE_COPIED',
-    );
-    const hasIgnored = events.some((e) => e.type === 'FILE_IGNORED');
-
-    if (copied.length === 0 && !hasIgnored) {
+    const animatable = events.filter((e) => e.type !== 'ERROR');
+    if (animatable.length === 0) {
       setAnimation(null);
       setArrivedFiles([]);
       return;
     }
+
+    const copied = animatable.filter(
+      (e): e is Extract<EngineEvent, { type: 'FILE_COPIED' }> => e.type === 'FILE_COPIED',
+    );
 
     runIdRef.current += 1;
     const id = runIdRef.current;
@@ -71,7 +71,7 @@ export function App() {
     const staggerMs = useSlowMo ? 550 : 160;
 
     setArrivedFiles([]);
-    setAnimation({ id, fromState, toState, events });
+    setAnimation({ id, fromState, toState, events: animatable });
 
     copied.forEach((event, idx) => {
       const t = window.setTimeout(() => {
@@ -84,8 +84,8 @@ export function App() {
       copied.length > 0
         ? (copied.length - 1) * staggerMs + durationMs + 320
         : useSlowMo
-          ? 1200
-          : 550;
+          ? 2700
+          : 1200;
 
     const doneTimer = window.setTimeout(() => {
       setAnimation((current) => (current?.id === id ? null : current));
@@ -124,8 +124,7 @@ export function App() {
         explanation: result.error.message,
         hint: result.error.hint,
       });
-      // Still animate FILE_IGNORED bounce if e.g. `git add .env` was typed!
-      if (result.events.some((e) => e.type === 'FILE_IGNORED')) {
+      if (result.events.some((e) => e.type !== 'ERROR')) {
         playEvents(gitState, gitState, result.events, slowMo);
       }
     }
@@ -162,9 +161,9 @@ export function App() {
             </div>
             <div>
               <h1>
-                Git Crew <span className="scope-pill">git add slice</span>
+                Git Crew <span className="scope-pill">v1 animations</span>
               </h1>
-              <p>See every simulated command move across the five Git zones</p>
+              <p>See every simulated Git &amp; GitHub command move across the five zones</p>
             </div>
           </div>
 
@@ -174,7 +173,7 @@ export function App() {
               className="btn"
               onClick={handleReplay}
               disabled={!lastReplay}
-              title="Replay the last git add animation"
+              title="Replay the last command animation"
             >
               ↻ Replay
             </button>
@@ -183,7 +182,7 @@ export function App() {
               className={`btn ${slowMo ? 'btn-active' : ''}`}
               onClick={() => setSlowMo((prev) => !prev)}
               aria-pressed={slowMo}
-              title="Slow down the sliding card animation to 0.3× speed"
+              title="Slow down animations to 0.3× speed"
             >
               {slowMo ? 'Slow-mo: ON (0.3×)' : 'Slow-mo: OFF'}
             </button>

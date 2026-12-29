@@ -184,14 +184,14 @@ describe('git add engine', () => {
     }
   });
 
-  it('tells players clearly that only git add is unlocked right now', () => {
+  it('tells players clearly when a command is not supported yet', () => {
     const initial = createInitialState();
-    const result = runCommand(initial, 'git commit -m "hi"');
+    const result = runCommand(initial, 'git rebase main');
 
     expect(result.ok).toBe(false);
     expect(result.newState).toBe(initial);
     if (!result.ok) {
-      expect(result.error.hint).toContain('git add');
+      expect(result.error.message).toContain('git rebase');
     }
   });
 });

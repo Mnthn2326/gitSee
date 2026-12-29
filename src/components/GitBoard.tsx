@@ -1,5 +1,19 @@
 import { motion } from 'motion/react';
 import { getFileStatus, type EngineEvent, type FileStatus, type GitState } from '../engine';
+import { BasicsAnimations } from './animations/BasicsAnimations';
+import { BranchingAnimations } from './animations/BranchingAnimations';
+import { RemoteGithubAnimations } from './animations/RemoteGithubAnimations';
+import { UndoStashAnimations } from './animations/UndoStashAnimations';
+import {
+  CARD_H,
+  CARD_OFFSET_X,
+  CARD_W,
+  ZONE_H,
+  ZONE_W,
+  ZONE_Y,
+  ZONES,
+  getFileSlotY,
+} from './boardLayout';
 
 export interface ActiveAnimation {
   id: number;
@@ -14,71 +28,6 @@ interface GitBoardProps {
   slowMo: boolean;
   arrivedFiles: string[];
 }
-
-const ZONE_W = 204;
-const ZONE_H = 330;
-const ZONE_Y = 48;
-const ZONE_GAP = 22;
-const START_X = 26;
-
-const ZONES = [
-  {
-    id: 'working',
-    title: 'Working Folder',
-    subtitle: 'Files on disk',
-    x: START_X,
-    fill: '#fef8ec',
-    stroke: '#e5aa3e',
-    headerFill: '#f9e7be',
-    text: '#8b5709',
-  },
-  {
-    id: 'staging',
-    title: 'Staging Area',
-    subtitle: 'Next commit box',
-    x: START_X + (ZONE_W + ZONE_GAP),
-    fill: '#ebf9f1',
-    stroke: '#2ca26c',
-    headerFill: '#c9efd9',
-    text: '#166543',
-  },
-  {
-    id: 'local',
-    title: 'Local Repo',
-    subtitle: '.git history',
-    x: START_X + (ZONE_W + ZONE_GAP) * 2,
-    fill: '#edf4ff',
-    stroke: '#3b82f6',
-    headerFill: '#cfe2ff',
-    text: '#1d4ed8',
-  },
-  {
-    id: 'stash',
-    title: 'Stash',
-    subtitle: 'Temp shelf',
-    x: START_X + (ZONE_W + ZONE_GAP) * 3,
-    fill: '#f4efff',
-    stroke: '#8b5cf6',
-    headerFill: '#e1d4fc',
-    text: '#5b33b8',
-  },
-  {
-    id: 'remote',
-    title: 'Remote',
-    subtitle: 'origin (GitHub)',
-    x: START_X + (ZONE_W + ZONE_GAP) * 4,
-    fill: '#fff0f2',
-    stroke: '#dc5b6c',
-    headerFill: '#fad1d8',
-    text: '#a32a3c',
-  },
-] as const;
-
-const CARD_W = 176;
-const CARD_H = 50;
-const CARD_GAP = 10;
-const CARDS_START_Y = ZONE_Y + 72;
-const CARD_OFFSET_X = (ZONE_W - CARD_W) / 2;
 
 const STATUS_META: Record<
   FileStatus,
@@ -131,10 +80,6 @@ const STATUS_META: Record<
   },
 };
 
-function getFileSlotY(index: number): number {
-  return CARDS_START_Y + index * (CARD_H + CARD_GAP);
-}
-
 function FileCardSvg({
   x,
   y,
@@ -167,7 +112,6 @@ function FileCardSvg({
         strokeWidth={highlight ? 2.4 : 1.5}
         strokeDasharray={dashed ? '5 4' : undefined}
       />
-      {/* File corner icon */}
       <g transform="translate(11, 13)">
         <path
           d="M0 2C0 0.9 0.9 0 2 0H11L16 5V21C16 22.1 15.1 23 14 23H2C0.9 23 0 22.1 0 21V2Z"
@@ -217,6 +161,30 @@ function FileCardSvg({
   );
 }
 
+function getRecentCommits(
+  commits: GitState['commits'],
+  tipId: string | undefined,
+  maxCount: number,
+) {
+  const result: GitState['commits'][string][] = [];
+  const seen = new Set<string>();
+  const queue = tipId ? [tipId] : [];
+
+  while (queue.length > 0 && result.length < maxCount) {
+    const id = queue.shift()!;
+    if (seen.has(id)) continue;
+    const commit = commits[id];
+    if (!commit) continue;
+    seen.add(id);
+    result.push(commit);
+    for (const parentId of commit.parentIds) {
+      if (!seen.has(parentId)) queue.push(parentId);
+    }
+  }
+
+  return result;
+}
+
 export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitBoardProps) {
   const workingStatusState = animation ? animation.fromState : displayState;
   const workingFiles = Object.keys(workingStatusState.working).sort();
@@ -224,7 +192,6 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
     ? Object.keys(animation.fromState.staging).sort()
     : Object.keys(displayState.staging).sort();
 
-  // Keep a deterministic order in Staging matching the active animation's target snapshot
   const allStagingOrder = animation
     ? Object.keys(animation.toState.staging).sort()
     : Object.keys(displayState.staging).sort();
@@ -255,9 +222,15 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
   const remoteZone = ZONES[4];
 
   const localCommitId = displayState.branches[displayState.headBranch];
-  const localCommit = localCommitId ? displayState.commits[localCommitId] : null;
-  const remoteCommitId = displayState.remote.branches.main;
-  const remoteCommit = remoteCommitId ? displayState.remote.commits[remoteCommitId] : null;
+  const recentLocalCommits = getRecentCommits(displayState.commits, localCommitId, 3);
+  const localBranches = Object.keys(displayState.branches).sort();
+
+  const remoteBranches = Object.keys(displayState.remote.branches).sort();
+  const remoteTipId =
+    displayState.remote.branches.main ?? displayState.remote.branches[remoteBranches[0] ?? ''];
+  const remoteCommit = remoteTipId ? displayState.remote.commits[remoteTipId] : null;
+  const prs = displayState.remote.prs ?? [];
+  const latestPr = prs.length > 0 ? prs[prs.length - 1] : null;
 
   return (
     <div className="board-svg-wrap">
@@ -327,8 +300,7 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
               rx={16}
               fill={zone.fill}
               stroke={zone.stroke}
-              strokeWidth={zone.id === 'working' || zone.id === 'staging' ? 2.2 : 1.5}
-              opacity={zone.id === 'working' || zone.id === 'staging' ? 1 : 0.88}
+              strokeWidth={1.8}
             />
             <path
               d={`M ${zone.x} ${ZONE_Y + 16} Q ${zone.x} ${ZONE_Y} ${zone.x + 16} ${ZONE_Y} H ${zone.x + ZONE_W - 16} Q ${zone.x + ZONE_W} ${ZONE_Y} ${zone.x + ZONE_W} ${ZONE_Y + 16} V ${ZONE_Y + 56} H ${zone.x} Z`}
@@ -380,7 +352,9 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
                   ? { duration: slowMo ? 1.1 : 0.45, ease: 'easeInOut' }
                   : { duration: slowMo ? 0.9 : 0.35, ease: 'easeOut' }
               }
-              style={{ transformOrigin: `${workingZone.x + ZONE_W / 2}px ${getFileSlotY(idx) + CARD_H / 2}px` }}
+              style={{
+                transformOrigin: `${workingZone.x + ZONE_W / 2}px ${getFileSlotY(idx) + CARD_H / 2}px`,
+              }}
             >
               <FileCardSvg
                 x={workingZone.x + CARD_OFFSET_X}
@@ -410,7 +384,7 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
             Empty staging box
           </text>
         ) : (
-          allStagingOrder.map((file, idx) => {
+          allStagingOrder.slice(0, 4).map((file, idx) => {
             if (!visibleStagingFiles.includes(file)) return null;
             const justArrived = arrivedFiles.includes(file);
             return (
@@ -439,117 +413,162 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
         )}
 
         {/* Zone 3: Local Repo */}
-        {localCommit && (
-          <g transform={`translate(${localZone.x + ZONE_W / 2}, ${ZONE_Y + 165})`}>
-            <rect x={-48} y={-58} width={96} height={24} rx={12} fill="#1d4ed8" />
-            <text
-              x={0}
-              y={-42}
-              textAnchor="middle"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fontSize={11}
-              fontWeight={700}
-              fill="#ffffff"
-            >
-              HEAD → main
-            </text>
-            <line x1={0} y1={-34} x2={0} y2={-18} stroke="#1d4ed8" strokeWidth={2} />
-            <circle cx={0} cy={0} r={18} fill="#3b82f6" stroke="#1d4ed8" strokeWidth={2.5} />
-            <text
-              x={0}
-              y={4}
-              textAnchor="middle"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fontSize={8.5}
-              fontWeight={700}
-              fill="#ffffff"
-            >
-              {localCommit.id.slice(0, 5)}
-            </text>
-            <text
-              x={0}
-              y={36}
-              textAnchor="middle"
-              fontFamily="Inter, system-ui, sans-serif"
-              fontSize={11.5}
-              fontWeight={700}
-              fill="#1e3a8a"
-            >
-              {localCommit.message}
-            </text>
-            <text
-              x={0}
-              y={54}
-              textAnchor="middle"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fontSize={10}
-              fill="#4d6ea8"
-            >
-              README.md
-            </text>
-            <text
-              x={0}
-              y={104}
-              textAnchor="middle"
-              fontFamily="Inter, system-ui, sans-serif"
-              fontSize={10.5}
-              fill="#5d78ad"
-            >
-              git add doesn&apos;t commit yet
-            </text>
-          </g>
-        )}
-
-        {/* Zone 4: Stash */}
-        <g transform={`translate(${stashZone.x + ZONE_W / 2}, ${ZONE_Y + 175})`}>
-          <rect
-            x={-68}
-            y={-32}
-            width={136}
-            height={66}
-            rx={12}
-            fill="rgba(255,255,255,0.65)"
-            stroke="#b79df5"
-            strokeWidth={1.6}
-            strokeDasharray="6 5"
-          />
+        <g transform={`translate(${localZone.x + ZONE_W / 2}, ${ZONE_Y + 86})`}>
+          <rect x={-66} y={-14} width={132} height={24} rx={12} fill="#1d4ed8" />
           <text
             x={0}
-            y={-4}
-            textAnchor="middle"
-            fontFamily="Inter, system-ui, sans-serif"
-            fontSize={12}
-            fontWeight={700}
-            fill="#6d47d9"
-          >
-            Empty shelf
-          </text>
-          <text
-            x={0}
-            y={16}
+            y={2}
             textAnchor="middle"
             fontFamily="JetBrains Mono, ui-monospace, monospace"
-            fontSize={10}
-            fill="#8468cc"
+            fontSize={10.5}
+            fontWeight={700}
+            fill="#ffffff"
           >
-            0 stashes
+            HEAD → {displayState.headBranch}
           </text>
+
+          {localBranches.length > 1 && (
+            <text
+              x={0}
+              y={26}
+              textAnchor="middle"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
+              fontSize={9.5}
+              fill="#3b5f9e"
+            >
+              Branches: {localBranches.slice(0, 3).join(', ')}
+            </text>
+          )}
+
+          {recentLocalCommits.map((commit, idx) => {
+            const cy = 58 + idx * 62;
+            const isHead = idx === 0;
+            return (
+              <g key={commit.id}>
+                {idx > 0 && (
+                  <line x1={0} y1={cy - 44} x2={0} y2={cy - 18} stroke="#60a5fa" strokeWidth={2} />
+                )}
+                <circle
+                  cx={0}
+                  cy={cy}
+                  r={isHead ? 18 : 14}
+                  fill={isHead ? '#3b82f6' : '#93c5fd'}
+                  stroke="#1d4ed8"
+                  strokeWidth={isHead ? 2.4 : 1.5}
+                />
+                <text
+                  x={0}
+                  y={cy + 3.5}
+                  textAnchor="middle"
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fontSize={isHead ? 8.5 : 7.5}
+                  fontWeight={700}
+                  fill={isHead ? '#ffffff' : '#1e3a8a'}
+                >
+                  {commit.id.slice(0, 5)}
+                </text>
+                <text
+                  x={0}
+                  y={cy + (isHead ? 32 : 27)}
+                  textAnchor="middle"
+                  fontFamily="Inter, system-ui, sans-serif"
+                  fontSize={10.5}
+                  fontWeight={isHead ? 700 : 500}
+                  fill="#1e3a8a"
+                >
+                  {commit.message.length > 20 ? `${commit.message.slice(0, 19)}…` : commit.message}
+                </text>
+              </g>
+            );
+          })}
+        </g>
+
+        {/* Zone 4: Stash */}
+        <g transform={`translate(${stashZone.x + ZONE_W / 2}, ${ZONE_Y + 140})`}>
+          {displayState.stash.length === 0 ? (
+            <>
+              <rect
+                x={-68}
+                y={0}
+                width={136}
+                height={66}
+                rx={12}
+                fill="rgba(255,255,255,0.65)"
+                stroke="#b79df5"
+                strokeWidth={1.6}
+                strokeDasharray="6 5"
+              />
+              <text
+                x={0}
+                y={28}
+                textAnchor="middle"
+                fontFamily="Inter, system-ui, sans-serif"
+                fontSize={12}
+                fontWeight={700}
+                fill="#6d47d9"
+              >
+                Empty shelf
+              </text>
+              <text
+                x={0}
+                y={48}
+                textAnchor="middle"
+                fontFamily="JetBrains Mono, ui-monospace, monospace"
+                fontSize={10}
+                fill="#8468cc"
+              >
+                0 stashes
+              </text>
+            </>
+          ) : (
+            displayState.stash.slice(0, 3).map((entry, idx) => (
+              <g key={entry.id} transform={`translate(-76, ${idx * 56 - 48})`}>
+                <rect
+                  width={152}
+                  height={48}
+                  rx={10}
+                  fill="#ffffff"
+                  stroke="#8b5cf6"
+                  strokeWidth={1.8}
+                />
+                <text
+                  x={12}
+                  y={20}
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fontSize={10.5}
+                  fontWeight={700}
+                  fill="#5b33b8"
+                >
+                  stash@&#123;{idx}&#125;
+                </text>
+                <text
+                  x={12}
+                  y={36}
+                  fontFamily="Inter, system-ui, sans-serif"
+                  fontSize={10}
+                  fill="#6d47d9"
+                >
+                  {entry.message.length > 20 ? `${entry.message.slice(0, 19)}…` : entry.message}
+                </text>
+              </g>
+            ))
+          )}
         </g>
 
         {/* Zone 5: Remote */}
         {remoteCommit && (
-          <g transform={`translate(${remoteZone.x + ZONE_W / 2}, ${ZONE_Y + 165})`}>
-            <rect x={-52} y={-58} width={104} height={24} rx={12} fill="#c23b4f" />
+          <g transform={`translate(${remoteZone.x + ZONE_W / 2}, ${ZONE_Y + 148})`}>
+            <rect x={-58} y={-58} width={116} height={24} rx={12} fill="#c23b4f" />
             <text
               x={0}
               y={-42}
               textAnchor="middle"
               fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fontSize={11}
+              fontSize={10.5}
               fontWeight={700}
               fill="#ffffff"
             >
-              origin/main
+              origin/{remoteBranches[0] ?? 'main'}
             </text>
             <line x1={0} y1={-34} x2={0} y2={-18} stroke="#c23b4f" strokeWidth={2} />
             <circle cx={0} cy={0} r={18} fill="#e05b6c" stroke="#b02f42" strokeWidth={2.5} />
@@ -566,39 +585,63 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
             </text>
             <text
               x={0}
-              y={36}
+              y={34}
               textAnchor="middle"
               fontFamily="Inter, system-ui, sans-serif"
-              fontSize={11.5}
+              fontSize={11}
               fontWeight={700}
               fill="#8f2435"
             >
-              {remoteCommit.message}
+              {remoteCommit.message.length > 20
+                ? `${remoteCommit.message.slice(0, 19)}…`
+                : remoteCommit.message}
             </text>
             <text
               x={0}
-              y={54}
+              y={52}
               textAnchor="middle"
               fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fontSize={10}
+              fontSize={9.5}
               fill="#a85160"
             >
-              README.md
+              {remoteBranches.length} branch{remoteBranches.length === 1 ? '' : 'es'}
             </text>
-            <text
-              x={0}
-              y={104}
-              textAnchor="middle"
-              fontFamily="Inter, system-ui, sans-serif"
-              fontSize={10.5}
-              fill="#a85160"
-            >
-              Unchanged by git add
-            </text>
+
+            {latestPr && (
+              <g transform="translate(-76, 74)">
+                <rect
+                  width={152}
+                  height={44}
+                  rx={10}
+                  fill="#ffffff"
+                  stroke={latestPr.status === 'merged' ? '#8b5cf6' : '#2ca26c'}
+                  strokeWidth={1.6}
+                />
+                <text
+                  x={10}
+                  y={18}
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fontSize={10}
+                  fontWeight={700}
+                  fill="#182230"
+                >
+                  PR #{latestPr.id} · {latestPr.status}
+                </text>
+                <text
+                  x={10}
+                  y={34}
+                  fontFamily="Inter, system-ui, sans-serif"
+                  fontSize={9.5}
+                  fill="#526071"
+                >
+                  {latestPr.title.length > 20 ? `${latestPr.title.slice(0, 19)}…` : latestPr.title}
+                </text>
+              </g>
+            )}
           </g>
         )}
 
-        {/* Flying arc guides + copied file cards */}
+        {/* Flying arc guides + copied file cards (git add) */}
         {animation &&
           copiedEvents.map((event, i) => {
             const fromIdx = workingFiles.indexOf(event.file);
@@ -610,7 +653,6 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
             const peakY = Math.min(startY, endY) - 62;
             const midX = (startX + endX) / 2;
 
-            // Hide flying card once it has landed in Staging
             if (arrivedFiles.includes(event.file)) {
               return null;
             }
@@ -663,13 +705,46 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
             );
           })}
 
-        {/* Top bridge callout */}
+        {/* Swarm-built event animations (strictly driven by animation.events) */}
+        {animation && (
+          <>
+            <BasicsAnimations
+              animationId={animation.id}
+              events={animation.events}
+              fromState={animation.fromState}
+              toState={animation.toState}
+              slowMo={slowMo}
+            />
+            <BranchingAnimations
+              animationId={animation.id}
+              events={animation.events}
+              fromState={animation.fromState}
+              toState={animation.toState}
+              slowMo={slowMo}
+            />
+            <UndoStashAnimations
+              animationId={animation.id}
+              events={animation.events}
+              fromState={animation.fromState}
+              toState={animation.toState}
+              slowMo={slowMo}
+            />
+            <RemoteGithubAnimations
+              animationId={animation.id}
+              events={animation.events}
+              fromState={animation.fromState}
+              toState={animation.toState}
+              slowMo={slowMo}
+            />
+          </>
+        )}
+
+        {/* Top bridge callout for git add */}
         {animation && copiedEvents.length > 0 && (
           <motion.g
             key={`label-${animation.id}`}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
           >
             <rect x={144} y={10} width={196} height={26} rx={13} fill="#1f8a5b" />

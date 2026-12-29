@@ -7,11 +7,13 @@ interface TerminalInputProps {
 }
 
 const QUICK_COMMANDS = [
+  { label: 'git status', warn: false },
   { label: 'git add index.html', warn: false },
-  { label: 'git add README.md', warn: false },
-  { label: 'git add .', warn: false },
+  { label: 'git commit -m "Add home"', warn: false },
+  { label: 'git switch -c feat', warn: false },
+  { label: 'git stash', warn: false },
+  { label: 'git push', warn: false },
   { label: 'git add .env', warn: true },
-  { label: 'git add missing.js', warn: true },
 ];
 
 export function TerminalInput({ onSubmitCommand, disabled = false, history }: TerminalInputProps) {
@@ -63,7 +65,7 @@ export function TerminalInput({ onSubmitCommand, disabled = false, history }: Te
             setHistoryIndex(null);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Type: git add index.html  or  git add ."
+          placeholder="Type any v1 Git command or gh pr command…"
           aria-label="Git command input"
           spellCheck={false}
           autoComplete="off"
