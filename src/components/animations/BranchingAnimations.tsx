@@ -450,8 +450,9 @@ export function BranchingAnimations({
         const midX = (workingCx + localCx) / 2;
         const midY = ZONE_Y + 122 + idx * 46;
         const filesLabel = ev.files.join(', ');
-        const pillText = `Conflict: ${filesLabel}`;
-        const pillW = Math.min(340, estimatePillWidth(pillText, 150));
+        const headerText = `! Merge conflict (${ev.source} → ${ev.target})`;
+        const widest = headerText.length >= filesLabel.length ? headerText : filesLabel;
+        const pillW = Math.min(360, estimatePillWidth(widest, 210));
         const delay = idx * 0.14 * scale;
 
         return (

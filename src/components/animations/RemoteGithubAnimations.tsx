@@ -139,25 +139,33 @@ export function RemoteGithubAnimations({
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.25 * speed }}
             >
-              <rect
-                x={arcMidX - 104}
-                y={ZONE_Y - 40}
-                width={208}
-                height={24}
-                rx={12}
-                fill={badgeBg}
-              />
-              <text
-                x={arcMidX}
-                y={ZONE_Y - 24}
-                textAnchor="middle"
-                fontFamily="Inter, system-ui, sans-serif"
-                fontSize={11}
-                fontWeight={700}
-                fill="#ffffff"
-              >
-                {`${label}${isRejected ? '' : tipNote}`}
-              </text>
+              {(() => {
+                const fullLabel = `${label}${isRejected ? '' : tipNote}`;
+                const calloutW = Math.max(208, fullLabel.length * 6.8 + 28);
+                return (
+                  <>
+                    <rect
+                      x={arcMidX - calloutW / 2}
+                      y={ZONE_Y - 40}
+                      width={calloutW}
+                      height={24}
+                      rx={12}
+                      fill={badgeBg}
+                    />
+                    <text
+                      x={arcMidX}
+                      y={ZONE_Y - 24}
+                      textAnchor="middle"
+                      fontFamily="Inter, system-ui, sans-serif"
+                      fontSize={11}
+                      fontWeight={700}
+                      fill="#ffffff"
+                    >
+                      {fullLabel}
+                    </text>
+                  </>
+                );
+              })()}
             </motion.g>
 
             {/* Rejection shield flash when push bounced */}

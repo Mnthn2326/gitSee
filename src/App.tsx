@@ -106,8 +106,7 @@ export function App() {
   }
 
   useEffect(() => {
-    return () => {
-      clearTimers();
+    const onBeforeUnload = () => {
       if (transportRef.current && roomRef.current) {
         transportRef.current.send({
           type: 'LEAVE',
@@ -116,7 +115,11 @@ export function App() {
           timestamp: Date.now(),
         });
       }
-      transportRef.current?.close();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      clearTimers();
     };
   }, [selfId]);
 
@@ -139,6 +142,7 @@ export function App() {
     (roomCode: string, playerName: string) => {
       const normalized = roomCode.trim().toUpperCase();
       if (!normalized || !playerName.trim()) return;
+      if (roomRef.current?.code === normalized && transportRef.current) return;
 
       transportRef.current?.close();
 
