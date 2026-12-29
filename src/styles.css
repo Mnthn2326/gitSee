@@ -1275,6 +1275,7 @@ pre,
 }
 
 .brand-mark {
+  flex-shrink: 0;
   box-shadow: 3px 3px 0 var(--ink-outline);
   transform: rotate(-4deg);
 }
