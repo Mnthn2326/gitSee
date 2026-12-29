@@ -683,8 +683,9 @@ pre,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 8px;
   border-radius: 10px;
   border: 1px solid #ece7dc;
   background: #fcfbf8;
@@ -714,8 +715,9 @@ pre,
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
-  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 180px;
   min-width: 0;
   text-align: left;
   cursor: pointer;

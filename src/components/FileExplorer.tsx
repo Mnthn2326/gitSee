@@ -339,7 +339,11 @@ export function FileExplorer({
                       key={`${item.path}-${editor.playerName}`}
                       className="fx-editing-pill"
                       style={{ borderColor: editor.color, color: editor.color }}
-                      title={`${editor.playerName} is editing ${item.path}`}
+                      title={
+                        editor.playerName === 'You'
+                          ? `You are editing ${item.path}`
+                          : `${editor.playerName} is editing ${item.path}`
+                      }
                     >
                       {editor.avatar ? `${editor.avatar} ` : ''}
                       {editor.playerName} editing
