@@ -180,7 +180,7 @@ function FileCardSvg({
       >
         {name}
       </text>
-      <rect x={35} y={30} width={badgeText.length * 6.5 + 14} height={14} rx={7} fill={badgeBg} />
+      <rect x={35} y={30} width={badgeText.length * 5.6 + 14} height={14} rx={7} fill={badgeBg} />
       <text
         x={42}
         y={40.5}

@@ -221,9 +221,17 @@ body {
 .board-svg {
   display: block;
   width: 100%;
-  min-width: 820px;
+  min-width: 620px;
   height: auto;
   user-select: none;
+}
+
+.inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(24, 34, 48, 0.08);
 }
 
 .banner {
