@@ -1,3 +1,4 @@
+import { sanitizeCommitMessage, sanitizeDisplayText, sanitizePlayerName } from '../sanitize';
 import { getFileStatus, getHeadSnapshot } from '../status';
 import type { CommandResult, Commit, EngineEvent, GitState } from '../types';
 
@@ -217,7 +218,11 @@ export function runConfig(state: GitState, args: string[], command: string): Com
     );
   }
 
-  const value = valueParts.join(' ').trim();
+  const rawValue = valueParts.join(' ').trim();
+  const value =
+    key === 'user.name'
+      ? sanitizePlayerName(rawValue, '')
+      : sanitizeDisplayText(rawValue, 80);
   if (!value) {
     return makeError(
       state,
@@ -352,7 +357,7 @@ export function runCommit(state: GitState, args: string[], command: string): Com
     );
   }
 
-  const trimmedMessage = (message ?? '').trim();
+  const trimmedMessage = sanitizeCommitMessage(message ?? '');
   if (!trimmedMessage) {
     return makeError(
       state,

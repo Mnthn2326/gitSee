@@ -1,4 +1,5 @@
 import type { RoomMessage } from '../engine/room';
+import { sanitizeRoomCode, validateRoomMessage } from '../engine/sanitize';
 
 export interface RoomTransport {
   send(message: RoomMessage): void;
@@ -56,16 +57,18 @@ export function createMemoryRoomHub() {
  * Works across 3+ browser tabs at localhost:5173 with zero external credentials.
  */
 export function createBroadcastTransport(roomCode: string): RoomTransport {
-  const normalized = roomCode.toUpperCase();
+  const normalized = sanitizeRoomCode(roomCode) ?? roomCode.toUpperCase();
   const channelName = `gitsee-room-${normalized}`;
   const storageKey = `gitsee-msg-${normalized}`;
   const listeners = new Set<(message: RoomMessage) => void>();
   let closed = false;
 
-  const dispatch = (message: RoomMessage) => {
+  const dispatch = (raw: unknown) => {
     if (closed) return;
+    const valid = validateRoomMessage(raw);
+    if (!valid || valid.roomCode !== normalized) return;
     for (const fn of listeners) {
-      fn(message);
+      fn(valid);
     }
   };
 
@@ -73,20 +76,15 @@ export function createBroadcastTransport(roomCode: string): RoomTransport {
   if (typeof BroadcastChannel !== 'undefined') {
     channel = new BroadcastChannel(channelName);
     channel.onmessage = (event) => {
-      const msg = event.data as RoomMessage | undefined;
-      if (msg && msg.roomCode?.toUpperCase() === normalized) {
-        dispatch(msg);
-      }
+      dispatch(event.data);
     };
   }
 
   const onStorage = (event: StorageEvent) => {
     if (event.key !== storageKey || !event.newValue) return;
     try {
-      const parsed = JSON.parse(event.newValue) as { payload: RoomMessage };
-      if (parsed.payload && parsed.payload.roomCode?.toUpperCase() === normalized) {
-        dispatch(parsed.payload);
-      }
+      const parsed = JSON.parse(event.newValue) as { payload: unknown };
+      dispatch(parsed.payload);
     } catch {
       // Ignore malformed storage payloads
     }
