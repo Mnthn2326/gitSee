@@ -1,23 +1,15 @@
 import { MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConflictConfetti, FloatingReactions } from './components/CelebrationEffects';
-import { ExplanationBanner } from './components/ExplanationBanner';
 import { FileEditor } from './components/FileEditor';
 import { FileExplorer } from './components/FileExplorer';
 import { GitBoard, type ActiveAnimation } from './components/GitBoard';
 import { ProfileMenu } from './components/ProfileMenu';
-import { RoomBar } from './components/RoomBar';
-import { TerminalInput } from './components/TerminalInput';
+import { RightPanel, type RightTabId } from './components/RightPanel';
+import { StatusStrip } from './components/StatusStrip';
+import { TerminalInput, type TerminalLogEntry } from './components/TerminalInput';
+import { ToastStack, type ToastItem } from './components/ToastStack';
 import { createInitialState, runCommand, type EngineEvent, type GitState } from './engine';
-import {
-  DEFAULT_FAKE_EMAIL,
-  computePlayerProgress,
-  extractCommandName,
-  makeFakeEmail,
-  sanitizeEmailInput,
-  type ProfileSettings,
-} from './engine/profile';
-import { playSoundCue } from './utils/sound';
 import {
   createFile,
   createFolder,
@@ -29,6 +21,14 @@ import {
   type FileOpEffect,
   type FileOpResult,
 } from './engine/fileOps';
+import {
+  DEFAULT_FAKE_EMAIL,
+  computePlayerProgress,
+  extractCommandName,
+  makeFakeEmail,
+  sanitizeEmailInput,
+  type ProfileSettings,
+} from './engine/profile';
 import { applyChaosTeammateEdit, getQuestProgress } from './engine/quests';
 import {
   applyRoomMessage,
@@ -42,21 +42,9 @@ import {
 } from './engine/room';
 import { sanitizePlayerName, sanitizeRoomCode } from './engine/sanitize';
 import { createBroadcastTransport, type RoomTransport } from './multiplayer/transport';
+import { playSoundCue } from './utils/sound';
 
-interface BannerState {
-  tone: 'idle' | 'success' | 'error';
-  command: string | null;
-  explanation: string;
-  hint?: string;
-}
-
-const DEFAULT_BANNER: BannerState = {
-  tone: 'idle',
-  command: null,
-  explanation:
-    'Try `git status`, `git add index.html`, `git commit -m "Add home"`, `git switch -c feat`, `git stash`, or `git push`.',
-  hint: 'All v1 Git commands & GitHub `gh` PR actions animate across the five zones—simulated safely with no shell execution.',
-};
+type MobileView = 'files' | 'board' | 'room' | 'quests' | 'github' | 'chat';
 
 function makeSelfId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -86,9 +74,10 @@ function hasConflictMarkers(state: GitState): boolean {
 
 export function App() {
   const [gitState, setGitState] = useState<GitState>(() => createInitialState());
-  const [banner, setBanner] = useState<BannerState>(DEFAULT_BANNER);
   const [slowMo, setSlowMo] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
+  const [terminalLog, setTerminalLog] = useState<TerminalLogEntry[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [animation, setAnimation] = useState<ActiveAnimation | null>(null);
   const [arrivedFiles, setArrivedFiles] = useState<string[]>([]);
   const [editingFile, setEditingFile] = useState<string | null>(null);
@@ -97,6 +86,14 @@ export function App() {
   );
   const [localConflictSeen, setLocalConflictSeen] = useState(false);
   const [localResolvedAfterConflict, setLocalResolvedAfterConflict] = useState(false);
+
+  // Layout state
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [rightTab, setRightTab] = useState<RightTabId>('room');
+  const [drawerOpen, setDrawerOpen] = useState<'left' | 'right' | null>(null);
+  const [mobileView, setMobileView] = useState<MobileView>('board');
+  const [headerCopied, setHeaderCopied] = useState(false);
 
   const [selfId] = useState<string>(makeSelfId);
   const [profile, setProfile] = useState<ProfileSettings>({
@@ -126,7 +123,10 @@ export function App() {
   } | null>(null);
 
   const timersRef = useRef<number[]>([]);
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
   const runIdRef = useRef(0);
+  const fileEffectIdRef = useRef(0);
+  const seqRef = useRef(0);
   const transportRef = useRef<RoomTransport | null>(null);
   const roomRef = useRef<RoomState | null>(null);
   const gitStateRef = useRef<GitState>(gitState);
@@ -155,6 +155,40 @@ export function App() {
     timersRef.current = [];
   }
 
+  const dismissToast = useCallback((id: string) => {
+    const t = toastTimersRef.current.get(id);
+    if (t !== undefined) {
+      window.clearTimeout(t);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (params: { tone: 'success' | 'error' | 'info'; message: string; command?: string | null }) => {
+      seqRef.current += 1;
+      const id = `toast-${seqRef.current}`;
+      const nextToast: ToastItem = { id, ...params };
+      setToasts((prev) => [nextToast, ...prev].slice(0, 3));
+      const timer = window.setTimeout(() => {
+        dismissToast(id);
+      }, 4000);
+      toastTimersRef.current.set(id, timer);
+    },
+    [dismissToast],
+  );
+
+  const pushLog = useCallback((command: string, output: string, tone: 'success' | 'error' | 'info') => {
+    seqRef.current += 1;
+    const entry: TerminalLogEntry = {
+      id: `log-${seqRef.current}`,
+      command,
+      output,
+      tone,
+    };
+    setTerminalLog((prev) => [...prev.slice(-24), entry]);
+  }, []);
+
   useEffect(() => {
     const onBeforeUnload = () => {
       if (transportRef.current && roomRef.current) {
@@ -166,12 +200,33 @@ export function App() {
         });
       }
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDrawerOpen(null);
+      }
+    };
     window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('keydown', onKeyDown);
       clearTimers();
+      for (const timer of toastTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      toastTimersRef.current.clear();
     };
   }, [selfId]);
+
+  function pushFloatingReaction(reaction: RoomReaction) {
+    setActiveReactions((prev) => {
+      if (prev.some((r) => r.id === reaction.id)) return prev;
+      return [reaction, ...prev].slice(0, 6);
+    });
+    window.setTimeout(() => {
+      setActiveReactions((prev) => prev.filter((r) => r.id !== reaction.id));
+    }, 2000);
+  }
 
   const leaveRoom = useCallback(() => {
     if (transportRef.current && roomRef.current) {
@@ -186,7 +241,8 @@ export function App() {
     transportRef.current = null;
     roomRef.current = null;
     setRoom(null);
-  }, [selfId]);
+    pushToast({ tone: 'info', message: 'Left the room.' });
+  }, [selfId, pushToast]);
 
   const joinRoom = useCallback(
     (roomCode: string, playerName: string) => {
@@ -244,15 +300,20 @@ export function App() {
           if (!prev) return prev;
           const next = applyRoomMessage(prev, msg);
           roomRef.current = next;
-          // Sync remote into local repo cleanly whenever a teammate updates the shared Remote
           if (next.remote !== prev.remote) {
             setGitState((localPrev) => withSyncedRemote(localPrev, next.remote));
           }
           if (msg.type === 'REACTION') {
             pushFloatingReaction(msg.reaction);
           }
-          if (msg.type === 'COMMAND_SYNC' && msg.resolvedAfterConflict) {
-            setConfettiKey((k) => k + 1);
+          if (msg.type === 'COMMAND_SYNC') {
+            pushToast({
+              tone: msg.entry.kind === 'conflict' ? 'error' : 'info',
+              message: msg.entry.summary,
+            });
+            if (msg.resolvedAfterConflict) {
+              setConfettiKey((k) => k + 1);
+            }
           }
           return next;
         });
@@ -264,32 +325,21 @@ export function App() {
       transport.send({ type: 'JOIN', roomCode: normalized, player });
       transport.send({ type: 'REQUEST_SYNC', roomCode: normalized, fromPlayerId: selfId });
 
-      setBanner({
+      pushToast({
         tone: 'success',
         command: `room ${normalized}`,
-        explanation: `Joined Crew Room ${normalized} as ${player.name}. Commands that touch origin sync live across all open tabs!`,
+        message: `Joined room ${normalized} as ${safeName}.`,
       });
     },
-    [selfId],
+    [selfId, pushToast],
   );
 
-  // Auto-join room from URL parameters (?room=CREW42&player=Maya)
   useEffect(() => {
     const { roomCode, playerName } = readUrlJoinParams();
     if (roomCode) {
       joinRoom(roomCode, playerName || `Player-${selfId.slice(0, 3)}`);
     }
   }, [joinRoom, selfId]);
-
-  function pushFloatingReaction(reaction: RoomReaction) {
-    setActiveReactions((prev) => {
-      if (prev.some((r) => r.id === reaction.id)) return prev;
-      return [reaction, ...prev].slice(0, 6);
-    });
-    window.setTimeout(() => {
-      setActiveReactions((prev) => prev.filter((r) => r.id !== reaction.id));
-    }, 2000);
-  }
 
   function handleSendReaction(emoji: string) {
     const now = Date.now();
@@ -320,6 +370,10 @@ export function App() {
 
   function selectEditingFile(file: string | null) {
     setEditingFile(file);
+    if (file) {
+      setDrawerOpen(null);
+      setMobileView('board');
+    }
     if (roomRef.current && transportRef.current) {
       const msg = {
         type: 'EDITING' as const,
@@ -356,14 +410,12 @@ export function App() {
       timestamp: now,
     };
 
-    // Always append to local activity feed so solo players see live updates too.
-    setLocalFeed((prev) => [entry, ...prev].slice(0, 12));
+    setLocalFeed((prev) => [entry, ...prev].slice(0, 20));
 
     const activeRoom = roomRef.current;
     const transport = transportRef.current;
     if (!activeRoom || !transport) return;
 
-    // Never include profile.email in RoomPlayer or RoomMessage payloads.
     const player: RoomPlayer = {
       id: selfId,
       name: currentProfile.name,
@@ -467,14 +519,19 @@ export function App() {
 
       setGitState(result.newState);
       gitStateRef.current = result.newState;
-      setBanner({
+      pushLog(
+        result.command,
+        conflictEvent
+          ? `${result.explanation} Open editor to resolve, then git add + git commit + git push.`
+          : result.explanation,
+        conflictEvent ? 'error' : 'success',
+      );
+      pushToast({
         tone: conflictEvent ? 'error' : 'success',
         command: result.command,
-        explanation: result.explanation,
-        hint: conflictEvent
-          ? 'Open the editor below, remove conflict markers, then run `git add README.md`, `git commit -m "Resolve"`, and `git push`.'
-          : undefined,
+        message: result.explanation,
       });
+
       setLastReplay({
         fromState: prevState,
         toState: result.newState,
@@ -494,14 +551,11 @@ export function App() {
         profileRef.current.sound,
       );
 
-      const isPushSuccess = result.events.some(
-        (e) => e.type === 'COMMITS_SYNCED' && e.direction === 'push' && !e.rejected,
-      );
       const summary = conflictEvent
         ? `${profileRef.current.name} hit a merge conflict!`
         : resolvedNow
           ? `${profileRef.current.name} resolved conflict & pushed to ${result.newState.headBranch}!`
-          : isPushSuccess
+          : syncedPush
             ? `${profileRef.current.name} pushed to ${result.newState.headBranch}`
             : cmdName === 'git commit'
               ? `${profileRef.current.name} committed on ${result.newState.headBranch}`
@@ -517,11 +571,11 @@ export function App() {
       });
     } else {
       playSoundCue('error', profileRef.current.sound);
-      setBanner({
+      pushLog(result.command || trimmed, `${result.error.message} ${result.error.hint}`, 'error');
+      pushToast({
         tone: 'error',
         command: result.command || null,
-        explanation: result.error.message,
-        hint: result.error.hint,
+        message: result.error.message,
       });
       if (result.events.some((e) => e.type !== 'ERROR')) {
         playEvents(prevState, prevState, result.events, slowMo);
@@ -535,20 +589,13 @@ export function App() {
     }
   }
 
-  const fileEffectIdRef = useRef(0);
-
   function applyFileOp(result: FileOpResult) {
     if (!result.ok) {
-      setBanner({
-        tone: 'error',
-        command: null,
-        explanation: result.error.message,
-        hint: result.error.hint,
-      });
+      pushToast({ tone: 'error', message: result.error.message });
+      pushLog('file', `${result.error.message} ${result.error.hint}`, 'error');
       return;
     }
 
-    // Edits in Working Folder stay private to this player until they commit and push.
     setGitState(result.newState);
     gitStateRef.current = result.newState;
     fileEffectIdRef.current += 1;
@@ -559,18 +606,21 @@ export function App() {
     }, 1500);
 
     if (result.selectedFile !== undefined) {
-      setEditingFile(result.selectedFile);
+      selectEditingFile(result.selectedFile);
     }
 
     setFileActionsCount((prev) => prev + 1);
     playSoundCue('success', profileRef.current.sound);
-
-    setBanner({
+    pushLog(result.commandHint, result.explanation, 'success');
+    pushToast({
       tone: 'success',
       command: result.commandHint,
-      explanation: result.explanation,
-      hint: `Terminal equivalent: \`${result.commandHint}\` (private to your Working Folder until commit & push).`,
+      message: result.explanation,
     });
+  }
+
+  function handleSaveFile(file: string, nextContent: string) {
+    applyFileOp(saveFileContent(gitStateRef.current, file, nextContent));
   }
 
   function handleSaveIdentity(rawName: string, rawEmail: string) {
@@ -606,11 +656,11 @@ export function App() {
     playSoundCue('config', profileRef.current.sound);
     playEvents(prevState, nextState, configEvents, slowMo);
 
-    setBanner({
+    pushLog(nameCmd, `Updated git identity to "${safeName}" (private fake email saved).`, 'success');
+    pushToast({
       tone: 'success',
       command: nameCmd,
-      explanation: `Saved git identity for "${safeName}" via simulated \`git config\`. New commits will show your name and colour!`,
-      hint: `Also ran \`git config user.email "${safeEmail}"\` privately (emails are never shown to other players).`,
+      message: `Saved git identity for ${safeName}.`,
     });
 
     if (roomRef.current && transportRef.current) {
@@ -679,10 +729,6 @@ export function App() {
     }
   }
 
-  function handleSaveFile(file: string, nextContent: string) {
-    applyFileOp(saveFileContent(gitStateRef.current, file, nextContent));
-  }
-
   function handleChaosEdit() {
     const prevState = gitStateRef.current;
     const nextRemote = applyChaosTeammateEdit(prevState.remote, 'ChaosBot');
@@ -697,12 +743,15 @@ export function App() {
       commitIds: [nextRemote.branches.main],
     };
     playEvents(prevState, nextState, [chaosEvent], slowMo);
-    setBanner({
+    pushLog(
+      'chaos',
+      'ChaosBot pushed a competing edit to README.md on origin/main. Try git pull!',
+      'error',
+    );
+    pushToast({
       tone: 'error',
-      command: 'chaos teammate edit',
-      explanation:
-        'Chaos Event! A teammate pushed a competing edit to `README.md` on `origin/main`.',
-      hint: 'Edit `README.md`, commit locally, then try `git push` or `git pull` to see the real conflict!',
+      command: 'chaos',
+      message: 'ChaosBot pushed a competing edit to main!',
     });
 
     broadcastUpdate({
@@ -715,10 +764,10 @@ export function App() {
 
   function handleReplay() {
     if (!lastReplay) return;
-    setBanner({
-      tone: 'success',
+    pushToast({
+      tone: 'info',
       command: lastReplay.command,
-      explanation: `Replaying: ${lastReplay.explanation}`,
+      message: `Replaying ${lastReplay.command}`,
     });
     playEvents(lastReplay.fromState, lastReplay.toState, lastReplay.events, slowMo);
   }
@@ -735,11 +784,18 @@ export function App() {
     setLastFileEffect(null);
     setLocalConflictSeen(false);
     setLocalResolvedAfterConflict(false);
-    setBanner(DEFAULT_BANNER);
+    setTerminalLog([]);
+    pushToast({ tone: 'info', message: 'Reset demo repository.' });
   }
 
-  const conflictActive = hasConflictMarkers(gitState);
-  const isAnimating = animation !== null;
+  function handleHeaderCopyRoom() {
+    if (!room || typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', room.code);
+    navigator.clipboard?.writeText(url.toString()).catch(() => {});
+    setHeaderCopied(true);
+    window.setTimeout(() => setHeaderCopied(false), 1500);
+  }
 
   const quest = useMemo(
     () =>
@@ -771,13 +827,6 @@ export function App() {
     ],
   );
 
-  const motionMode =
-    profile.reducedMotion === 'on'
-      ? 'always'
-      : profile.reducedMotion === 'off'
-        ? 'never'
-        : 'user';
-
   const editingPresence = useMemo(() => {
     const map: Record<string, Array<{ playerName: string; color: string; avatar?: string }>> = {};
     if (room) {
@@ -791,61 +840,180 @@ export function App() {
         });
       }
     } else if (editingFile) {
-      map[editingFile] = [
-        {
-          playerName: 'You',
-          color: profile.color,
-          avatar: profile.avatar,
-        },
-      ];
+      map[editingFile] = [{ playerName: 'You', color: profile.color, avatar: profile.avatar }];
     }
     return map;
   }, [room, selfId, editingFile, profile.color, profile.avatar]);
 
   const activityFeed = room?.feed ?? localFeed;
+  const workingFileNames = useMemo(() => Object.keys(gitState.working).sort(), [gitState.working]);
+  const branchNames = useMemo(() => Object.keys(gitState.branches).sort(), [gitState.branches]);
+
+  const motionMode =
+    profile.reducedMotion === 'on'
+      ? 'always'
+      : profile.reducedMotion === 'off'
+        ? 'never'
+        : 'user';
+
+  const explorerNode = (hideClose = false) => (
+    <FileExplorer
+      state={gitState}
+      selectedFile={editingFile}
+      lastEffect={lastFileEffect}
+      editingPresence={editingPresence}
+      onSelectFile={(file) => selectEditingFile(file)}
+      onCreateFile={(path) => applyFileOp(createFile(gitStateRef.current, path, ''))}
+      onCreateFolder={(path) => applyFileOp(createFolder(gitStateRef.current, path))}
+      onUploadFile={(name, content) =>
+        applyFileOp(uploadTextFile(gitStateRef.current, name, content))
+      }
+      onRename={(oldPath, newPath, isFolder) =>
+        applyFileOp(renamePath(gitStateRef.current, oldPath, newPath, isFolder))
+      }
+      onDuplicate={(path) => applyFileOp(duplicateFile(gitStateRef.current, path))}
+      onDelete={(path, isFolder) => {
+        const res = deletePath(gitStateRef.current, path, isFolder);
+        applyFileOp(res);
+        if (
+          res.ok &&
+          editingFile &&
+          (editingFile === path || (isFolder && editingFile.startsWith(`${path}/`)))
+        ) {
+          selectEditingFile(null);
+        }
+      }}
+      onCollapse={() => setLeftOpen(false)}
+      hideClose={hideClose}
+    />
+  );
+
+  const rightPanelNode = (tab: RightTabId, hideClose = false) => (
+    <RightPanel
+      activeTab={tab}
+      onChangeTab={(next) => {
+        setRightTab(next);
+        if (mobileView !== 'board' && mobileView !== 'files') {
+          setMobileView(next);
+        }
+      }}
+      room={room}
+      selfId={selfId}
+      gitState={gitState}
+      quest={quest}
+      activityFeed={activityFeed}
+      onJoinRoom={joinRoom}
+      onLeaveRoom={leaveRoom}
+      onChaosEdit={handleChaosEdit}
+      onReact={handleSendReaction}
+      onRunCommand={handleCommand}
+      onCollapse={() => setRightOpen(false)}
+      hideClose={hideClose}
+    />
+  );
+
+  const gridColsClass = [
+    !leftOpen ? 'is-left-collapsed' : '',
+    !rightOpen ? 'is-right-collapsed' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <MotionConfig reducedMotion={motionMode}>
-      <main className="app-shell">
-        <header className="topbar">
-          <div className="brand">
+      <div className="ide-shell" data-mobile-view={mobileView}>
+        {/* Top Header */}
+        <header className="ide-header">
+          <div className="header-left">
+            <button
+              type="button"
+              className="btn-icon drawer-toggle"
+              aria-label="Toggle files panel"
+              onClick={() => setDrawerOpen((d) => (d === 'left' ? null : 'left'))}
+            >
+              ▤
+            </button>
+            {!leftOpen && (
+              <button
+                type="button"
+                className="btn-icon desktop-reopen"
+                aria-label="Open files panel"
+                title="Open files panel"
+                onClick={() => setLeftOpen(true)}
+              >
+                »
+              </button>
+            )}
             <div className="brand-mark" aria-hidden="true">
               GS
             </div>
-            <div>
-              <h1>
-                GitSee <span className="scope-pill">v1 animations</span>
-              </h1>
-              <p>See every simulated Git &amp; GitHub command move across the five zones</p>
-            </div>
+            <h1 className="header-title">GitSee</h1>
           </div>
 
-          <div className="toolbar" role="toolbar" aria-label="Animation controls">
+          <div className="header-center">
+            {room ? (
+              <div className="header-room-pill">
+                <span className="header-room-text">Room: {room.code}</span>
+                <button
+                  type="button"
+                  className="btn-icon header-copy-btn"
+                  onClick={handleHeaderCopyRoom}
+                  aria-label="Copy room invite link"
+                  title="Copy invite link"
+                >
+                  {headerCopied ? '✓' : '⧉'}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setRightTab('room');
+                  setRightOpen(true);
+                  setMobileView('room');
+                }}
+              >
+                Join Room
+              </button>
+            )}
+
             <button
               type="button"
-              className="btn"
-              onClick={handleReplay}
-              disabled={!lastReplay}
-              title="Replay the last command animation"
+              className="header-quest-pill"
+              onClick={() => {
+                setRightTab('quests');
+                setRightOpen(true);
+                setMobileView('quests');
+              }}
+              title="Open quests tab"
             >
-              ↻ Replay
+              <span className="quest-dot" />
+              {quest.completed
+                ? 'Quest Complete!'
+                : `Quest ${quest.completedCount}/${quest.totalCount}`}
             </button>
+          </div>
+
+          <div className="header-right">
+            {!rightOpen && (
+              <button
+                type="button"
+                className="btn-icon desktop-reopen"
+                aria-label="Open room panel"
+                title="Open room panel"
+                onClick={() => setRightOpen(true)}
+              >
+                «
+              </button>
+            )}
             <button
               type="button"
-              className={`btn ${slowMo ? 'btn-active' : ''}`}
-              onClick={() => setSlowMo((prev) => !prev)}
-              aria-pressed={slowMo}
-              title="Slow down animations to 0.3× speed"
+              className="btn-icon drawer-toggle"
+              aria-label="Toggle room panel"
+              onClick={() => setDrawerOpen((d) => (d === 'right' ? null : 'right'))}
             >
-              {slowMo ? 'Slow-mo: ON (0.3×)' : 'Slow-mo: OFF'}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={handleReset}
-              title="Reset files back to the starting demo state"
-            >
-              Reset
+              ☰
             </button>
             <ProfileMenu
               profile={profile}
@@ -859,96 +1027,135 @@ export function App() {
           </div>
         </header>
 
-        <RoomBar
-          room={room}
-          selfId={selfId}
-          quest={quest}
-          activityFeed={activityFeed}
-          onJoinRoom={joinRoom}
-          onLeaveRoom={leaveRoom}
-          onChaosEdit={handleChaosEdit}
-          onOpenEditor={(file) => selectEditingFile(file)}
-          onReact={handleSendReaction}
-          hasConflict={conflictActive}
-        />
-
-        <section className="board-card board-card-stage" aria-label="GitSee five-zone visual board">
-          <ConflictConfetti triggerKey={confettiKey} />
-          <FloatingReactions reactions={activeReactions} />
-          <div className="board-header">
-            <span className="board-caption">Five-Zone Repository Board</span>
-            <span
-              className={`speed-badge ${isAnimating ? 'is-playing' : slowMo ? 'is-slow' : ''}`}
-            >
-              {isAnimating
-                ? slowMo
-                  ? 'Animating · Slow-mo 0.3×'
-                  : 'Animating · 1× speed'
-                : slowMo
-                  ? 'Speed: Slow-mo 0.3×'
-                  : 'Speed: Normal 1×'}
-            </span>
+        {/* Three-Column Main Workspace */}
+        <div className={`ide-workspace ${gridColsClass}`}>
+          {/* Left: File Explorer */}
+          <div className={`col-left ${mobileView === 'files' ? 'is-mobile-active' : ''}`}>
+            {explorerNode(false)}
           </div>
 
-          <GitBoard
-            displayState={gitState}
-            animation={animation}
-            slowMo={slowMo}
-            arrivedFiles={arrivedFiles}
-            playerAvatar={profile.avatar}
-            playerColor={profile.color}
-            onSelectFile={(file) => selectEditingFile(file)}
-          />
-        </section>
-
-        <div className={`workspace-grid ${editingFile ? 'has-editor' : ''}`}>
-          <FileExplorer
-            state={gitState}
-            selectedFile={editingFile}
-            lastEffect={lastFileEffect}
-            editingPresence={editingPresence}
-            onSelectFile={(file) => selectEditingFile(file)}
-            onCreateFile={(path) => applyFileOp(createFile(gitStateRef.current, path, ''))}
-            onCreateFolder={(path) => applyFileOp(createFolder(gitStateRef.current, path))}
-            onUploadFile={(name, content) =>
-              applyFileOp(uploadTextFile(gitStateRef.current, name, content))
-            }
-            onRename={(oldPath, newPath, isFolder) =>
-              applyFileOp(renamePath(gitStateRef.current, oldPath, newPath, isFolder))
-            }
-            onDuplicate={(path) => applyFileOp(duplicateFile(gitStateRef.current, path))}
-            onDelete={(path, isFolder) => {
-              const res = deletePath(gitStateRef.current, path, isFolder);
-              applyFileOp(res);
-              if (
-                res.ok &&
-                editingFile &&
-                (editingFile === path || (isFolder && editingFile.startsWith(`${path}/`)))
-              ) {
-                selectEditingFile(null);
-              }
-            }}
-          />
-
-          {editingFile && Object.prototype.hasOwnProperty.call(gitState.working, editingFile) && (
-            <FileEditor
-              file={editingFile}
-              content={gitState.working[editingFile] ?? ''}
-              onSave={handleSaveFile}
-              onClose={() => selectEditingFile(null)}
+          {/* Middle: Status Strip + Visualizer + Bottom Terminal */}
+          <main
+            className={`col-middle panel ${mobileView === 'board' ? 'is-mobile-active' : ''}`}
+            aria-label="Visualizer and terminal"
+          >
+            <StatusStrip
+              state={gitState}
+              slowMo={slowMo}
+              canReplay={Boolean(lastReplay)}
+              isAnimating={animation !== null}
+              onReplay={handleReplay}
+              onToggleSlowMo={() => setSlowMo((prev) => !prev)}
+              onReset={handleReset}
             />
-          )}
+
+            <div className="visualizer-stage">
+              <ConflictConfetti triggerKey={confettiKey} />
+              <FloatingReactions reactions={activeReactions} />
+
+              <div className="visualizer-scroll">
+                <GitBoard
+                  displayState={gitState}
+                  animation={animation}
+                  slowMo={slowMo}
+                  arrivedFiles={arrivedFiles}
+                  playerAvatar={profile.avatar}
+                  playerColor={profile.color}
+                  onSelectFile={(file) => selectEditingFile(file)}
+                />
+              </div>
+
+              {editingFile && Object.prototype.hasOwnProperty.call(gitState.working, editingFile) && (
+                <div className="editor-overlay">
+                  <FileEditor
+                    file={editingFile}
+                    content={gitState.working[editingFile] ?? ''}
+                    onSave={handleSaveFile}
+                    onClose={() => selectEditingFile(null)}
+                  />
+                </div>
+              )}
+            </div>
+
+            <TerminalInput
+              onSubmitCommand={handleCommand}
+              history={history}
+              outputLog={terminalLog}
+              completionFiles={workingFileNames}
+              branches={branchNames}
+            />
+          </main>
+
+          {/* Right: Room / Quests / GitHub / Chat */}
+          <div
+            className={`col-right ${
+              mobileView === 'room' ||
+              mobileView === 'quests' ||
+              mobileView === 'github' ||
+              mobileView === 'chat'
+                ? 'is-mobile-active'
+                : ''
+            }`}
+          >
+            {rightPanelNode(rightTab, false)}
+          </div>
         </div>
 
-        <ExplanationBanner
-          tone={banner.tone}
-          command={banner.command}
-          explanation={banner.explanation}
-          hint={banner.hint}
-        />
+        {/* Slide-out drawers below 1100px */}
+        {drawerOpen && (
+          <div
+            className="drawer-backdrop"
+            onClick={() => setDrawerOpen(null)}
+            aria-hidden="true"
+          >
+            <div
+              className={`drawer-sheet drawer-${drawerOpen}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {drawerOpen === 'left'
+                ? explorerNode(true)
+                : rightPanelNode(rightTab, true)}
+            </div>
+          </div>
+        )}
 
-        <TerminalInput onSubmitCommand={handleCommand} history={history} />
-      </main>
+        {/* Phone Bottom Tab Navigation (< 640px) */}
+        <nav className="mobile-bottom-nav" aria-label="Workspace tabs">
+          {(
+            [
+              { id: 'files', label: 'Files', icon: '▤' },
+              { id: 'board', label: 'Board', icon: '◈' },
+              { id: 'room', label: 'Room', icon: '◉' },
+              { id: 'quests', label: 'Quests', icon: '★' },
+              { id: 'github', label: 'GitHub', icon: '⎇' },
+              { id: 'chat', label: 'Chat', icon: '✎' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`mobile-tab-btn ${mobileView === item.id ? 'is-active' : ''}`}
+              onClick={() => {
+                setMobileView(item.id);
+                if (
+                  item.id === 'room' ||
+                  item.id === 'quests' ||
+                  item.id === 'github' ||
+                  item.id === 'chat'
+                ) {
+                  setRightTab(item.id);
+                }
+              }}
+            >
+              <span aria-hidden="true">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        {/* Bottom-right non-blocking Toasts (max 3, 4s auto-hide) */}
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </div>
     </MotionConfig>
   );
 }

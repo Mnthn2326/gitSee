@@ -27,6 +27,8 @@ interface FileExplorerProps {
   onRename: (oldPath: string, newPath: string, isFolder: boolean) => void;
   onDuplicate: (path: string) => void;
   onDelete: (path: string, isFolder: boolean) => void;
+  onCollapse?: () => void;
+  hideClose?: boolean;
 }
 
 const STATUS_BADGE: Record<FileStatus, { label: string; className: string }> = {
@@ -57,6 +59,8 @@ export function FileExplorer({
   onRename,
   onDuplicate,
   onDelete,
+  onCollapse,
+  hideClose = false,
 }: FileExplorerProps) {
   const [prompt, setPrompt] = useState<PromptMode>(null);
   const [draftName, setDraftName] = useState('');
@@ -149,8 +153,8 @@ export function FileExplorer({
   }
 
   return (
-    <section
-      className={`fx-card ${dragActive ? 'is-drag-active' : ''}`}
+    <aside
+      className={`panel fx-card ${dragActive ? 'is-drag-active' : ''}`}
       aria-label="Working Folder file explorer"
       onDragOver={(e) => {
         e.preventDefault();
@@ -163,36 +167,53 @@ export function FileExplorer({
       }}
       onDrop={handleDrop}
     >
-      <div className="fx-header">
+      <div className="panel-header fx-header">
         <div className="fx-title-group">
-          <strong>File Explorer</strong>
+          <strong>Files</strong>
           <span className="fx-meta">
-            {files.length} / {MAX_REPO_FILES} files · max 100 KB · private until push
+            {files.length}/{MAX_REPO_FILES}
           </span>
         </div>
 
         <div className="fx-toolbar">
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn-icon"
+            title="New file (touch)"
+            aria-label="New file"
             onClick={() => openPrompt({ kind: 'new-file' }, 'notes.txt')}
           >
-            + File
+            +
           </button>
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn-icon"
+            title="New folder (mkdir)"
+            aria-label="New folder"
             onClick={() => openPrompt({ kind: 'new-folder' }, 'src')}
           >
-            + Folder
+            📁
           </button>
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn-icon"
+            title="Upload text files (drag & drop or browse)"
+            aria-label="Upload file"
             onClick={() => fileInputRef.current?.click()}
           >
-            Upload
+            ⇪
           </button>
+          {!hideClose && onCollapse && (
+            <button
+              type="button"
+              className="btn-icon"
+              title="Collapse files panel"
+              aria-label="Collapse files panel"
+              onClick={onCollapse}
+            >
+              «
+            </button>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -206,6 +227,8 @@ export function FileExplorer({
           />
         </div>
       </div>
+
+      <div className="panel-body">
 
       {prompt && (
         <form className="fx-prompt" onSubmit={handlePromptSubmit}>
@@ -387,6 +410,7 @@ export function FileExplorer({
           })}
         </AnimatePresence>
       </div>
-    </section>
+      </div>
+    </aside>
   );
 }
