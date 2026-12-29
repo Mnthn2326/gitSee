@@ -24,6 +24,7 @@ import {
 } from './engine/fileOps';
 import {
   DEFAULT_FAKE_EMAIL,
+  PLAYER_COLOR_CHOICES,
   computePlayerProgress,
   extractCommandName,
   makeFakeEmail,
@@ -33,35 +34,35 @@ import {
 import { applyChaosTeammateEdit, getQuestProgress } from './engine/quests';
 import {
   applyRoomMessage,
-  createRoomState,
-  pickPlayerColor,
   withSyncedRemote,
   type RoomFeedEntry,
   type RoomPlayer,
   type RoomReaction,
   type RoomState,
 } from './engine/room';
-import { sanitizePlayerName, sanitizeRoomCode } from './engine/sanitize';
-import { createBroadcastTransport, type RoomTransport } from './multiplayer/transport';
+import { sanitizePlayerName } from './engine/sanitize';
+import type { RoomInfoPayload } from './multiplayer/protocol';
+import {
+  createWebSocketTransport,
+  type ConnectionState,
+  type WebSocketRoomTransport,
+} from './multiplayer/transport';
+import {
+  clearSession,
+  copyTextSafe,
+  loadSavedSession,
+  makeSafeId,
+  saveSession,
+} from './utils/browserSafe';
 import { playSoundCue } from './utils/sound';
 
 type MobileView = 'files' | 'board' | 'room' | 'quests' | 'github' | 'chat';
 
-function makeSelfId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID().slice(0, 8);
-  }
-  return `p-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function readUrlJoinParams(): { roomCode: string | null; playerName: string | null } {
-  if (typeof window === 'undefined') return { roomCode: null, playerName: null };
+function readUrlPlayerParam(): string | null {
+  if (typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
-  const rawRoom = params.get('room');
   const rawPlayer = params.get('player');
-  const room = rawRoom ? sanitizeRoomCode(rawRoom) : null;
-  const player = rawPlayer ? sanitizePlayerName(rawPlayer, '') || null : null;
-  return { roomCode: room, playerName: player };
+  return rawPlayer ? sanitizePlayerName(rawPlayer, '') || null : null;
 }
 
 function hasConflictMarkers(state: GitState): boolean {
@@ -98,12 +99,17 @@ export function App() {
   const [manualOpen, setManualOpen] = useState(false);
   const [terminalPrefill, setTerminalPrefill] = useState<{ id: number; text: string } | null>(null);
 
-  const [selfId] = useState<string>(makeSelfId);
+  const [savedSession] = useState(() => loadSavedSession());
+  const [selfId] = useState<string>(() => savedSession?.playerId ?? makeSafeId(8));
+  const [joined, setJoined] = useState(false);
+  const [connectionState, setConnectionState] = useState<ConnectionState>('connecting');
+  const [roomInfo, setRoomInfo] = useState<RoomInfoPayload | null>(null);
+  const [urlPlayerName] = useState<string | null>(() => readUrlPlayerParam());
   const [profile, setProfile] = useState<ProfileSettings>({
-    name: 'Asha',
-    email: DEFAULT_FAKE_EMAIL,
-    avatar: '🦊',
-    color: pickPlayerColor('Asha'),
+    name: savedSession?.name ?? urlPlayerName ?? '',
+    email: savedSession?.name ? makeFakeEmail(savedSession.name) : DEFAULT_FAKE_EMAIL,
+    avatar: savedSession?.avatar ?? '🦊',
+    color: savedSession?.color ?? PLAYER_COLOR_CHOICES[0],
     theme: 'parchment',
     font: 'dyslexic',
     sound: true,
@@ -131,14 +137,20 @@ export function App() {
   const fileEffectIdRef = useRef(0);
   const prefillIdRef = useRef(0);
   const seqRef = useRef(0);
-  const transportRef = useRef<RoomTransport | null>(null);
+  const transportRef = useRef<WebSocketRoomTransport | null>(null);
   const roomRef = useRef<RoomState | null>(null);
+  const joinedRef = useRef<boolean>(false);
   const gitStateRef = useRef<GitState>(gitState);
   const profileRef = useRef<ProfileSettings>(profile);
+  const savedSessionRef = useRef(savedSession);
 
   useEffect(() => {
     roomRef.current = room;
   }, [room]);
+
+  useEffect(() => {
+    joinedRef.current = joined;
+  }, [joined]);
 
   useEffect(() => {
     gitStateRef.current = gitState;
@@ -243,7 +255,7 @@ export function App() {
   }
 
   const leaveRoom = useCallback(() => {
-    if (transportRef.current && roomRef.current) {
+    if (transportRef.current && roomRef.current && joinedRef.current) {
       transportRef.current.send({
         type: 'LEAVE',
         roomCode: roomRef.current.code,
@@ -251,117 +263,226 @@ export function App() {
         timestamp: Date.now(),
       });
     }
-    transportRef.current?.close();
-    transportRef.current = null;
-    roomRef.current = null;
-    setRoom(null);
+    clearSession();
+    savedSessionRef.current = null;
+    joinedRef.current = false;
+    setJoined(false);
     pushToast({ tone: 'info', message: 'Left the room.' });
   }, [selfId, pushToast]);
 
-  const joinRoom = useCallback(
-    (roomCode: string, playerName: string) => {
-      const normalized = sanitizeRoomCode(roomCode);
+  const sendJoin = useCallback(
+    (roomCode: string, playerName: string, color: string, avatar?: string) => {
       const safeName = sanitizePlayerName(playerName, '');
-      if (!normalized || !safeName) return;
-      if (roomRef.current?.code === normalized && transportRef.current) return;
+      if (!safeName || !transportRef.current) return;
+      const chosenAvatar = avatar ?? profileRef.current.avatar;
 
-      transportRef.current?.close();
-
-      const now = Date.now();
-      const currentProfile = profileRef.current;
       const player: RoomPlayer = {
         id: selfId,
         name: safeName,
-        color: currentProfile.color || pickPlayerColor(safeName),
-        avatar: currentProfile.avatar,
+        color,
+        avatar: chosenAvatar,
         branch: gitStateRef.current.headBranch,
-        lastSeenAt: now,
+        lastSeenAt: Date.now(),
       };
-      setProfile((prev) => ({
-        ...prev,
-        name: safeName,
-        email: prev.email === DEFAULT_FAKE_EMAIL ? makeFakeEmail(safeName) : prev.email,
-      }));
+
+      setProfile((prev) => {
+        const next: ProfileSettings = {
+          ...prev,
+          name: safeName,
+          color,
+          avatar: chosenAvatar,
+          email: prev.email === DEFAULT_FAKE_EMAIL ? makeFakeEmail(safeName) : prev.email,
+        };
+        profileRef.current = next;
+        return next;
+      });
+
       setGitState((prev) => {
         const next: GitState = {
           ...prev,
           config: {
             userName: safeName,
             userEmail: prev.config?.userEmail || makeFakeEmail(safeName),
-            userColor: currentProfile.color,
-            userAvatar: currentProfile.avatar,
+            userColor: color,
+            userAvatar: chosenAvatar,
           },
         };
         gitStateRef.current = next;
         return next;
       });
 
-      const initialRoom = createRoomState(normalized, gitStateRef.current.remote, player);
-      roomRef.current = initialRoom;
-      setRoom(initialRoom);
-
-      const transport = createBroadcastTransport(normalized);
-      transportRef.current = transport;
-
-      transport.subscribe((msg) => {
-        if (msg.type === 'REQUEST_SYNC') {
-          if (roomRef.current) {
-            transport.send({ type: 'STATE_SYNC', roomCode: normalized, room: roomRef.current });
-          }
-          return;
-        }
-        setRoom((prev) => {
-          if (!prev) return prev;
-          const next = applyRoomMessage(prev, msg);
-          roomRef.current = next;
-          if (next.remote !== prev.remote) {
-            setGitState((localPrev) => withSyncedRemote(localPrev, next.remote));
-          }
-          if (msg.type === 'REACTION') {
-            pushFloatingReaction(msg.reaction);
-          }
-          if (msg.type === 'COMMAND_SYNC') {
-            pushToast({
-              tone: msg.entry.kind === 'conflict' ? 'error' : 'info',
-              message: msg.entry.summary,
-            });
-            if (msg.resolvedAfterConflict) {
-              setConfettiKey((k) => k + 1);
-            }
-          }
-          return next;
-        });
-        if (msg.type === 'JOIN' && roomRef.current) {
-          transport.send({ type: 'STATE_SYNC', roomCode: normalized, room: roomRef.current });
-        }
-      });
-
-      transport.send({ type: 'JOIN', roomCode: normalized, player });
-      transport.send({ type: 'REQUEST_SYNC', roomCode: normalized, fromPlayerId: selfId });
-
-      pushToast({
-        tone: 'success',
-        command: `room ${normalized}`,
-        message: `Joined room ${normalized} as ${safeName}.`,
-      });
+      transportRef.current.send({ type: 'JOIN', roomCode, player });
     },
-    [selfId, pushToast],
+    [selfId],
   );
 
+  const joinRoom = useCallback(
+    (playerName: string, color: string) => {
+      const activeCode = roomRef.current?.code;
+      if (!activeCode) {
+        pushToast({
+          tone: 'error',
+          message: 'Still connecting to the room server. Try again in a moment.',
+        });
+        return;
+      }
+      sendJoin(activeCode, playerName, color);
+    },
+    [sendJoin, pushToast],
+  );
+
+  // Connect to the single auto-created room on the local Node WebSocket server
   useEffect(() => {
-    const { roomCode, playerName } = readUrlJoinParams();
-    if (roomCode) {
-      joinRoom(roomCode, playerName || `Player-${selfId.slice(0, 3)}`);
-    }
-  }, [joinRoom, selfId]);
+    const transport = createWebSocketTransport({
+      onConnectionChange: (nextState) => {
+        setConnectionState(nextState);
+      },
+      onWelcome: (msg) => {
+        setRoomInfo({
+          roomCode: msg.roomCode,
+          shareUrl: msg.shareUrl,
+          urls: msg.urls,
+          qrDataUrl: msg.qrDataUrl,
+          playerCount: Object.keys(msg.room.players).length,
+        });
+        roomRef.current = msg.room;
+        setRoom(msg.room);
+        setGitState((localPrev) => withSyncedRemote(localPrev, msg.room.remote));
+
+        // Auto-reconnect after a page refresh if this tab was in this room
+        const saved = savedSessionRef.current;
+        if (saved && saved.roomCode === msg.roomCode && saved.name) {
+          sendJoin(msg.roomCode, saved.name, saved.color, saved.avatar);
+        }
+      },
+      onJoined: (msg) => {
+        roomRef.current = msg.room;
+        setRoom(msg.room);
+        setRoomInfo((prev) =>
+          prev ? { ...prev, playerCount: Object.keys(msg.room.players).length } : prev,
+        );
+        joinedRef.current = true;
+        setJoined(true);
+
+        const canonical = msg.player;
+        const nextEmail =
+          profileRef.current.email === DEFAULT_FAKE_EMAIL
+            ? makeFakeEmail(canonical.name)
+            : profileRef.current.email;
+
+        setProfile((prev) => {
+          const next: ProfileSettings = {
+            ...prev,
+            name: canonical.name,
+            color: canonical.color,
+            avatar: canonical.avatar ?? prev.avatar,
+            email: nextEmail,
+          };
+          profileRef.current = next;
+          return next;
+        });
+
+        setGitState((prev) => {
+          const next: GitState = {
+            ...prev,
+            config: {
+              userName: canonical.name,
+              userEmail: nextEmail,
+              userColor: canonical.color,
+              userAvatar: canonical.avatar ?? profileRef.current.avatar,
+            },
+          };
+          gitStateRef.current = next;
+          return next;
+        });
+
+        saveSession({
+          playerId: selfId,
+          name: canonical.name,
+          color: canonical.color,
+          avatar: canonical.avatar ?? profileRef.current.avatar,
+          roomCode: msg.roomCode,
+        });
+        savedSessionRef.current = {
+          playerId: selfId,
+          name: canonical.name,
+          color: canonical.color,
+          avatar: canonical.avatar ?? profileRef.current.avatar,
+          roomCode: msg.roomCode,
+        };
+
+        if (msg.renamedFrom) {
+          pushToast({
+            tone: 'info',
+            command: `room ${msg.roomCode}`,
+            message: `Name "${msg.renamedFrom}" is taken — joined as ${canonical.name}.`,
+          });
+        } else {
+          pushToast({
+            tone: 'success',
+            command: `room ${msg.roomCode}`,
+            message: `Joined room ${msg.roomCode} as ${canonical.name}.`,
+          });
+        }
+      },
+      onServerError: (message) => {
+        pushToast({ tone: 'error', message });
+      },
+      onReconnect: () => {
+        const currentRoom = roomRef.current;
+        if (currentRoom && joinedRef.current && profileRef.current.name) {
+          sendJoin(
+            currentRoom.code,
+            profileRef.current.name,
+            profileRef.current.color,
+            profileRef.current.avatar,
+          );
+        }
+      },
+    });
+
+    const unsub = transport.subscribe((msg) => {
+      setRoom((prev) => {
+        if (!prev) return prev;
+        const next = applyRoomMessage(prev, msg);
+        roomRef.current = next;
+        setRoomInfo((info) =>
+          info ? { ...info, playerCount: Object.keys(next.players).length } : info,
+        );
+        if (next.remote !== prev.remote) {
+          setGitState((localPrev) => withSyncedRemote(localPrev, next.remote));
+        }
+        if (msg.type === 'REACTION') {
+          pushFloatingReaction(msg.reaction);
+        }
+        if (msg.type === 'COMMAND_SYNC') {
+          pushToast({
+            tone: msg.entry.kind === 'conflict' ? 'error' : 'info',
+            message: msg.entry.summary,
+          });
+          if (msg.resolvedAfterConflict) {
+            setConfettiKey((k) => k + 1);
+          }
+        }
+        return next;
+      });
+    });
+
+    transportRef.current = transport;
+    return () => {
+      unsub();
+      transport.close();
+      transportRef.current = null;
+    };
+  }, [selfId, sendJoin, pushToast]);
 
   function handleSendReaction(emoji: string) {
     const now = Date.now();
     const current = profileRef.current;
-    const reaction: RoomReaction = {
+      const reaction: RoomReaction = {
       id: `rx-${selfId}-${now}-${Math.random().toString(36).slice(2, 5)}`,
       playerId: selfId,
-      playerName: current.name,
+      playerName: current.name || 'Guest',
       color: current.color,
       emoji,
       timestamp: now,
@@ -369,7 +490,7 @@ export function App() {
     pushFloatingReaction(reaction);
     playSoundCue('success', current.sound);
 
-    if (roomRef.current && transportRef.current) {
+    if (roomRef.current && transportRef.current && joinedRef.current) {
       const msg = {
         type: 'REACTION' as const,
         roomCode: roomRef.current.code,
@@ -388,7 +509,7 @@ export function App() {
       setDrawerOpen(null);
       setMobileView('board');
     }
-    if (roomRef.current && transportRef.current) {
+    if (roomRef.current && transportRef.current && joinedRef.current) {
       const msg = {
         type: 'EDITING' as const,
         roomCode: roomRef.current.code,
@@ -413,10 +534,11 @@ export function App() {
   }) {
     const now = Date.now();
     const currentProfile = profileRef.current;
+    const displayName = currentProfile.name || 'Guest';
     const entry: RoomFeedEntry = {
       id: `${selfId}-${now}-${Math.random().toString(36).slice(2, 6)}`,
       playerId: selfId,
-      playerName: currentProfile.name,
+      playerName: displayName,
       color: currentProfile.color,
       command: params.command,
       summary: params.summary,
@@ -428,11 +550,11 @@ export function App() {
 
     const activeRoom = roomRef.current;
     const transport = transportRef.current;
-    if (!activeRoom || !transport) return;
+    if (!activeRoom || !transport || !joinedRef.current) return;
 
     const player: RoomPlayer = {
       id: selfId,
-      name: currentProfile.name,
+      name: displayName,
       color: currentProfile.color,
       avatar: currentProfile.avatar,
       branch: params.nextState.headBranch,
@@ -565,15 +687,16 @@ export function App() {
         profileRef.current.sound,
       );
 
-      const summary = conflictEvent
-        ? `${profileRef.current.name} hit a merge conflict!`
+    const actorName = profileRef.current.name || 'Guest';
+    const summary = conflictEvent
+        ? `${actorName} hit a merge conflict!`
         : resolvedNow
-          ? `${profileRef.current.name} resolved conflict & pushed to ${result.newState.headBranch}!`
+          ? `${actorName} resolved conflict & pushed to ${result.newState.headBranch}!`
           : syncedPush
-            ? `${profileRef.current.name} pushed to ${result.newState.headBranch}`
+            ? `${actorName} pushed to ${result.newState.headBranch}`
             : cmdName === 'git commit'
-              ? `${profileRef.current.name} committed on ${result.newState.headBranch}`
-              : `${profileRef.current.name} ran ${result.command}`;
+              ? `${actorName} committed on ${result.newState.headBranch}`
+              : `${actorName} ran ${result.command}`;
 
       broadcastUpdate({
         nextState: result.newState,
@@ -597,7 +720,7 @@ export function App() {
       broadcastUpdate({
         nextState: prevState,
         command: result.command,
-        summary: `${profileRef.current.name} blocked on ${result.command}`,
+        summary: `${profileRef.current.name || 'Guest'} blocked on ${result.command}`,
         kind: 'error',
       });
     }
@@ -677,7 +800,7 @@ export function App() {
       message: `Saved git identity for ${safeName}.`,
     });
 
-    if (roomRef.current && transportRef.current) {
+    if (roomRef.current && transportRef.current && joinedRef.current) {
       const updatedPlayer: RoomPlayer = {
         id: selfId,
         name: safeName,
@@ -692,9 +815,6 @@ export function App() {
         roomCode: roomRef.current.code,
         player: updatedPlayer,
       };
-      const updatedRoom = applyRoomMessage(roomRef.current, syncMsg);
-      roomRef.current = updatedRoom;
-      setRoom(updatedRoom);
       transportRef.current.send(syncMsg);
     }
   }
@@ -722,7 +842,7 @@ export function App() {
       });
     }
 
-    if ((patch.color || patch.avatar) && roomRef.current && transportRef.current) {
+    if ((patch.color || patch.avatar) && roomRef.current && transportRef.current && joinedRef.current) {
       const updatedPlayer: RoomPlayer = {
         id: selfId,
         name: profileRef.current.name,
@@ -736,9 +856,6 @@ export function App() {
         roomCode: roomRef.current.code,
         player: updatedPlayer,
       };
-      const updatedRoom = applyRoomMessage(roomRef.current, syncMsg);
-      roomRef.current = updatedRoom;
-      setRoom(updatedRoom);
       transportRef.current.send(syncMsg);
     }
   }
@@ -810,13 +927,15 @@ export function App() {
     setMobileView('board');
   }, []);
 
-  function handleHeaderCopyRoom() {
-    if (!room || typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('room', room.code);
-    navigator.clipboard?.writeText(url.toString()).catch(() => {});
-    setHeaderCopied(true);
-    window.setTimeout(() => setHeaderCopied(false), 1500);
+  async function handleHeaderCopyRoom() {
+    const targetUrl =
+      roomInfo?.shareUrl || (typeof window !== 'undefined' ? window.location.origin : '');
+    if (!targetUrl) return;
+    const ok = await copyTextSafe(targetUrl);
+    if (ok) {
+      setHeaderCopied(true);
+      window.setTimeout(() => setHeaderCopied(false), 1500);
+    }
   }
 
   const quest = useMemo(
@@ -838,7 +957,7 @@ export function App() {
         totalSuccessfulCommands,
         fileActionsCount,
         conflictResolved: localResolvedAfterConflict || Boolean(room?.resolvedAfterConflict),
-        joinedRoom: Boolean(room),
+        joinedRoom: joined,
       }),
     [
       commandsLearned,
@@ -920,7 +1039,12 @@ export function App() {
         }
       }}
       room={room}
+      roomInfo={roomInfo}
+      connectionState={connectionState}
+      joined={joined}
       selfId={selfId}
+      initialName={profile.name}
+      initialColor={profile.color}
       gitState={gitState}
       quest={quest}
       activityFeed={activityFeed}
@@ -976,15 +1100,17 @@ export function App() {
           </div>
 
           <div className="header-center">
-            {room ? (
+            {room || roomInfo ? (
               <div className="header-room-pill">
-                <span className="header-room-text">Room: {room.code}</span>
+                <span className="header-room-text">
+                  Room: {room?.code ?? roomInfo?.roomCode}
+                </span>
                 <button
                   type="button"
                   className="btn-icon header-copy-btn"
                   onClick={handleHeaderCopyRoom}
                   aria-label="Copy room invite link"
-                  title="Copy invite link"
+                  title="Copy LAN invite link"
                 >
                   {headerCopied ? '✓' : '⧉'}
                 </button>
@@ -1053,7 +1179,7 @@ export function App() {
               profile={profile}
               progress={progress}
               commandsLearned={commandsLearned}
-              roomCode={room?.code ?? null}
+              roomCode={joined ? (room?.code ?? roomInfo?.roomCode ?? null) : null}
               onSaveIdentity={handleSaveIdentity}
               onUpdatePreferences={handleUpdatePreferences}
               onLeaveRoom={leaveRoom}

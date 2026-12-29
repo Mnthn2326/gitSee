@@ -70,6 +70,40 @@ export function pickPlayerColor(name: string): string {
   return PLAYER_COLORS[sum % PLAYER_COLORS.length];
 }
 
+/**
+ * Ensures a joining player's name is unique (case-insensitively) within the room,
+ * ignoring the player's own id so refreshes keep the exact same name.
+ */
+export function dedupePlayerName(
+  players: Record<string, RoomPlayer>,
+  desiredName: string,
+  selfId: string,
+  maxLength = 18,
+): { name: string; renamedFrom?: string } {
+  const taken = new Set<string>();
+  for (const player of Object.values(players)) {
+    if (player.id === selfId) continue;
+    taken.add(player.name.trim().toLowerCase());
+  }
+
+  const base = desiredName.trim().slice(0, maxLength);
+  if (!taken.has(base.toLowerCase())) {
+    return { name: base };
+  }
+
+  for (let n = 2; n <= 999; n += 1) {
+    const suffix = ` ${n}`;
+    const trimmedBase = base.slice(0, Math.max(1, maxLength - suffix.length)).trimEnd();
+    const candidate = `${trimmedBase}${suffix}`;
+    if (!taken.has(candidate.toLowerCase())) {
+      return { name: candidate, renamedFrom: base };
+    }
+  }
+
+  const fallback = `${base.slice(0, Math.max(1, maxLength - 4))} ${selfId.slice(0, 3)}`;
+  return { name: fallback, renamedFrom: base };
+}
+
 export function createRoomState(code: string, initialRemote: RemoteState, host?: RoomPlayer): RoomState {
   const players: Record<string, RoomPlayer> = {};
   if (host) {

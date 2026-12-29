@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GitState } from '../engine';
+import { PLAYER_COLOR_CHOICES } from '../engine/profile';
 import type { QuestSnapshot } from '../engine/quests';
 import { REACTION_EMOJIS, type RoomFeedEntry, type RoomState } from '../engine/room';
+import type { RoomInfoPayload } from '../multiplayer/protocol';
+import type { ConnectionState } from '../multiplayer/transport';
+import { copyTextSafe } from '../utils/browserSafe';
 
 export type RightTabId = 'room' | 'quests' | 'github' | 'chat';
 
@@ -9,11 +13,16 @@ interface RightPanelProps {
   activeTab: RightTabId;
   onChangeTab: (tab: RightTabId) => void;
   room: RoomState | null;
+  roomInfo: RoomInfoPayload | null;
+  connectionState: ConnectionState;
+  joined: boolean;
   selfId: string;
+  initialName: string;
+  initialColor: string;
   gitState: GitState;
   quest: QuestSnapshot;
   activityFeed: RoomFeedEntry[];
-  onJoinRoom: (roomCode: string, playerName: string) => void;
+  onJoinRoom: (playerName: string, color: string) => void;
   onLeaveRoom: () => void;
   onChaosEdit: () => void;
   onReact: (emoji: string) => void;
@@ -33,7 +42,12 @@ export function RightPanel({
   activeTab,
   onChangeTab,
   room,
+  roomInfo,
+  connectionState,
+  joined,
   selfId,
+  initialName,
+  initialColor,
   gitState,
   quest,
   activityFeed,
@@ -45,22 +59,51 @@ export function RightPanel({
   onCollapse,
   hideClose = false,
 }: RightPanelProps) {
-  const [roomInput, setRoomInput] = useState(room?.code ?? 'CREW42');
-  const [nameInput, setNameInput] = useState('Asha');
+  const [nameInput, setNameInput] = useState(initialName);
+  const [colorInput, setColorInput] = useState(initialColor);
   const [copied, setCopied] = useState(false);
 
-  const players = room ? Object.values(room.players).sort((a, b) => a.name.localeCompare(b.name)) : [];
+  useEffect(() => {
+    if (!joined && initialName) {
+      setNameInput(initialName);
+    }
+  }, [initialName, joined]);
+
+  useEffect(() => {
+    if (!joined && initialColor) {
+      setColorInput(initialColor);
+    }
+  }, [initialColor, joined]);
+
+  const players = room
+    ? Object.values(room.players).sort((a, b) => a.name.localeCompare(b.name))
+    : [];
   const remoteBranches = Object.keys(gitState.remote.branches).sort();
   const prs = gitState.remote.prs ?? [];
 
-  function handleCopyInvite() {
-    if (!room || typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('room', room.code);
-    navigator.clipboard?.writeText(url.toString()).catch(() => {});
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+  const activeRoomCode = room?.code ?? roomInfo?.roomCode ?? null;
+  const shareUrl =
+    roomInfo?.shareUrl ||
+    (typeof window !== 'undefined' ? window.location.origin : '');
+  const qrDataUrl = roomInfo?.qrDataUrl || '';
+
+  async function handleCopyInvite() {
+    if (!shareUrl) return;
+    const ok = await copyTextSafe(shareUrl);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }
   }
+
+  const connectionLabel =
+    connectionState === 'connected'
+      ? 'Live'
+      : connectionState === 'reconnecting'
+        ? 'Reconnecting…'
+        : connectionState === 'connecting'
+          ? 'Connecting…'
+          : 'Offline';
 
   return (
     <aside className="panel right-panel" aria-label="Room, quests, GitHub, and chat panel">
@@ -95,26 +138,23 @@ export function RightPanel({
       <div className="panel-body">
         {activeTab === 'room' && (
           <div className="panel-stack">
-            {!room ? (
+            {!joined ? (
               <form
                 className="stack-card"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!roomInput.trim() || !nameInput.trim()) return;
-                  onJoinRoom(roomInput.trim().toUpperCase(), nameInput.trim());
+                  const trimmed = nameInput.trim();
+                  if (!trimmed) return;
+                  onJoinRoom(trimmed, colorInput);
                 }}
               >
-                <span className="section-label">Join or Create Room</span>
-                <label className="stack-field">
-                  <span>Room code</span>
-                  <input
-                    className="mini-input full-w"
-                    value={roomInput}
-                    onChange={(e) => setRoomInput(e.target.value.toUpperCase())}
-                    maxLength={12}
-                    placeholder="CREW42"
-                  />
-                </label>
+                <div className="stack-row-between">
+                  <span className="section-label">
+                    {activeRoomCode ? `Join Room ${activeRoomCode}` : 'Join Room'}
+                  </span>
+                  <span className={`conn-pill conn-${connectionState}`}>{connectionLabel}</span>
+                </div>
+
                 <label className="stack-field">
                   <span>Your name</span>
                   <input
@@ -122,55 +162,115 @@ export function RightPanel({
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
                     maxLength={18}
-                    placeholder="Asha"
+                    placeholder="Enter your name"
+                    autoComplete="nickname"
+                    required
                   />
                 </label>
-                <button type="submit" className="btn btn-primary full-w">
+
+                <div className="stack-field">
+                  <span>Pick your colour</span>
+                  <div className="picker-row" role="radiogroup" aria-label="Player colour">
+                    {PLAYER_COLOR_CHOICES.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        role="radio"
+                        aria-checked={colorInput === hex}
+                        className={`color-opt ${colorInput === hex ? 'is-selected' : ''}`}
+                        style={{ backgroundColor: hex }}
+                        onClick={() => setColorInput(hex)}
+                        aria-label={`Choose colour ${hex}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn btn-primary full-w"
+                  disabled={!nameInput.trim()}
+                >
                   Join Room
                 </button>
               </form>
             ) : (
-              <>
-                <div className="stack-card">
-                  <div className="stack-row-between">
-                    <span className="room-code-badge">Room {room.code}</span>
-                    <span className="muted-sm">{players.length} online</span>
-                  </div>
-                  <div className="stack-btn-row">
-                    <button type="button" className="btn btn-sm" onClick={handleCopyInvite}>
-                      {copied ? 'Copied!' : 'Copy link'}
-                    </button>
-                    <button type="button" className="btn btn-sm btn-danger" onClick={onLeaveRoom}>
-                      Leave
-                    </button>
-                  </div>
+              <div className="stack-card">
+                <div className="stack-row-between">
+                  <span className="room-code-badge">
+                    {activeRoomCode ? `Room ${activeRoomCode}` : 'Room'}
+                  </span>
+                  <span className={`conn-pill conn-${connectionState}`}>
+                    {connectionLabel} · {players.length}
+                  </span>
                 </div>
-
-                <div className="stack-section">
-                  <span className="section-label">Players</span>
-                  <ul className="player-list-vertical" aria-label="Players in room">
-                    {players.map((p) => (
-                      <li
-                        key={p.id}
-                        className={`player-row-card ${p.id === selfId ? 'is-self' : ''}`}
-                        style={{ borderColor: p.color }}
-                      >
-                        <span className="player-avatar-chip" style={{ backgroundColor: p.color }}>
-                          {p.avatar ?? '👤'}
-                        </span>
-                        <div className="player-row-info">
-                          <strong>{p.name}</strong>
-                          <span className="muted-sm">
-                            ⎇ {p.branch}
-                            {p.editingFile ? ` · editing ${p.editingFile}` : ''}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                <div className="stack-btn-row">
+                  <button type="button" className="btn btn-sm" onClick={handleCopyInvite}>
+                    {copied ? 'Copied!' : 'Copy link'}
+                  </button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={onLeaveRoom}>
+                    Leave
+                  </button>
                 </div>
-              </>
+              </div>
             )}
+
+            {(shareUrl || qrDataUrl) && (
+              <div className="stack-card room-share-card">
+                <div className="stack-row-between">
+                  <span className="section-label">Invite on LAN</span>
+                  <button type="button" className="btn btn-sm" onClick={handleCopyInvite}>
+                    {copied ? 'Copied!' : 'Copy URL'}
+                  </button>
+                </div>
+                {shareUrl && (
+                  <code className="room-lan-url" title={shareUrl}>
+                    {shareUrl}
+                  </code>
+                )}
+                {qrDataUrl && (
+                  <div className="room-qr-wrap">
+                    <img
+                      src={qrDataUrl}
+                      alt={`QR code to join GitSee room ${activeRoomCode ?? ''}`}
+                      className="room-qr-img"
+                    />
+                    <span className="muted-sm">Scan on your phone or tablet</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="stack-section">
+              <span className="section-label">Players ({players.length})</span>
+              {players.length === 0 ? (
+                <p className="muted-sm">No one has joined yet. Enter your name above to start!</p>
+              ) : (
+                <ul className="player-list-vertical" aria-label="Players in room">
+                  {players.map((p) => (
+                    <li
+                      key={p.id}
+                      className={`player-row-card ${p.id === selfId ? 'is-self' : ''}`}
+                      style={{ borderColor: p.color }}
+                    >
+                      <span className="player-avatar-chip" style={{ backgroundColor: p.color }}>
+                        {p.avatar ?? '👤'}
+                      </span>
+                      <div className="player-row-info">
+                        <strong>
+                          {p.name}
+                          {p.id === selfId ? ' (you)' : ''}
+                        </strong>
+                        <span className="muted-sm">
+                          ⎇ {p.branch}
+                          {p.editingFile ? ` · editing ${p.editingFile}` : ''}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
 
             <div className="stack-section">
               <span className="section-label">Quick reactions</span>
@@ -258,7 +358,9 @@ export function RightPanel({
                   {prs.map((pr) => (
                     <li key={pr.id} className="stack-card">
                       <div className="stack-row-between">
-                        <strong>#{pr.id} {pr.title}</strong>
+                        <strong>
+                          #{pr.id} {pr.title}
+                        </strong>
                         <span className="quest-badge">{pr.status}</span>
                       </div>
                       <span className="muted-sm">

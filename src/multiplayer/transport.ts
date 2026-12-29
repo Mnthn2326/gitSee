@@ -1,5 +1,8 @@
 import type { RoomMessage } from '../engine/room';
 import { sanitizeRoomCode, validateRoomMessage } from '../engine/sanitize';
+import type { JoinedMessage, ServerToClientMessage, WelcomeMessage } from './protocol';
+
+export type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'offline';
 
 export interface RoomTransport {
   send(message: RoomMessage): void;
@@ -7,9 +10,20 @@ export interface RoomTransport {
   close(): void;
 }
 
+export interface WebSocketTransportHandlers {
+  onWelcome?: (message: WelcomeMessage) => void;
+  onJoined?: (message: JoinedMessage) => void;
+  onServerError?: (message: string) => void;
+  onConnectionChange?: (state: ConnectionState) => void;
+  onReconnect?: () => void;
+}
+
+export interface WebSocketRoomTransport extends RoomTransport {
+  isOpen(): boolean;
+}
+
 /**
  * Deterministic in-memory transport for Vitest and local multi-player simulation.
- * Swap with a Firebase adapter implementing the same `RoomTransport` interface.
  */
 export function createMemoryRoomHub() {
   const listeners = new Set<(message: RoomMessage) => void>();
@@ -122,6 +136,168 @@ export function createBroadcastTransport(roomCode: string): RoomTransport {
       channel?.close();
       if (typeof window !== 'undefined') {
         window.removeEventListener('storage', onStorage);
+      }
+    },
+  };
+}
+
+/**
+ * Local Node WebSocket room transport with automatic reconnection over plain HTTP/WS or HTTPS/WSS.
+ */
+export function createWebSocketTransport(
+  handlers: WebSocketTransportHandlers = {},
+): WebSocketRoomTransport {
+  const listeners = new Set<(message: RoomMessage) => void>();
+  let socket: WebSocket | null = null;
+  let closed = false;
+  let reconnectTimer: number | null = null;
+  let attempt = 0;
+  let hasConnectedOnce = false;
+  const pendingQueue: RoomMessage[] = [];
+
+  const getWsUrl = () => {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${window.location.host}/ws`;
+  };
+
+  const clearReconnectTimer = () => {
+    if (reconnectTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  };
+
+  const scheduleReconnect = () => {
+    if (closed || typeof window === 'undefined') return;
+    clearReconnectTimer();
+    handlers.onConnectionChange?.('reconnecting');
+    const delayMs = Math.min(4000, 500 * Math.pow(2, attempt));
+    attempt += 1;
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, delayMs);
+  };
+
+  const connect = () => {
+    if (closed || typeof window === 'undefined' || typeof WebSocket === 'undefined') {
+      handlers.onConnectionChange?.('offline');
+      return;
+    }
+    handlers.onConnectionChange?.(hasConnectedOnce ? 'reconnecting' : 'connecting');
+
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(getWsUrl());
+    } catch {
+      scheduleReconnect();
+      return;
+    }
+    socket = ws;
+
+    ws.onopen = () => {
+      if (closed || socket !== ws) {
+        ws.close();
+        return;
+      }
+      const isReconnect = hasConnectedOnce;
+      hasConnectedOnce = true;
+      attempt = 0;
+      handlers.onConnectionChange?.('connected');
+
+      // Flush messages queued while connecting/reconnecting
+      while (pendingQueue.length > 0 && ws.readyState === WebSocket.OPEN) {
+        const next = pendingQueue.shift();
+        if (next) ws.send(JSON.stringify(next));
+      }
+
+      if (isReconnect) {
+        handlers.onReconnect?.();
+      }
+    };
+
+    ws.onmessage = (event) => {
+      if (closed || typeof event.data !== 'string') return;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      const msg = parsed as Partial<ServerToClientMessage>;
+
+      if (msg.type === 'WELCOME') {
+        if (typeof msg.roomCode === 'string' && msg.room) {
+          handlers.onWelcome?.(msg as WelcomeMessage);
+        }
+        return;
+      }
+
+      if (msg.type === 'JOINED') {
+        if (typeof msg.roomCode === 'string' && msg.player && msg.room) {
+          handlers.onJoined?.(msg as JoinedMessage);
+        }
+        return;
+      }
+
+      if (msg.type === 'SERVER_ERROR') {
+        if (typeof msg.message === 'string') {
+          handlers.onServerError?.(msg.message);
+        }
+        return;
+      }
+
+      const valid = validateRoomMessage(parsed);
+      if (!valid) return;
+      for (const fn of listeners) {
+        fn(valid);
+      }
+    };
+
+    ws.onclose = () => {
+      if (socket === ws) socket = null;
+      if (!closed) {
+        scheduleReconnect();
+      } else {
+        handlers.onConnectionChange?.('offline');
+      }
+    };
+
+    ws.onerror = () => {
+      // onclose handles reconnect
+    };
+  };
+
+  connect();
+
+  return {
+    send(message) {
+      if (closed) return;
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(message));
+      } else if (pendingQueue.length < 20) {
+        pendingQueue.push(message);
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    isOpen() {
+      return Boolean(socket && socket.readyState === WebSocket.OPEN);
+    },
+    close() {
+      closed = true;
+      clearReconnectTimer();
+      listeners.clear();
+      pendingQueue.length = 0;
+      if (socket) {
+        const current = socket;
+        socket = null;
+        current.close();
       }
     },
   };

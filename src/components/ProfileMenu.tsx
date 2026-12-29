@@ -85,6 +85,7 @@ export function ProfileMenu({
     onSaveIdentity(nameDraft, emailDraft);
   }
 
+  const displayName = profile.name.trim() || 'Guest';
   const xpPercent = Math.min(100, Math.round((progress.xpIntoLevel / progress.xpForNextLevel) * 100));
 
   return (
@@ -97,8 +98,8 @@ export function ProfileMenu({
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Open profile menu for ${profile.name}`}
-        title={`${profile.name} · Level ${progress.level} (${progress.xp} XP)`}
+        aria-label={`Open profile menu for ${displayName}`}
+        title={`${displayName} · Level ${progress.level} (${progress.xp} XP)`}
       >
         <span className="avatar-emoji" aria-hidden="true">
           {profile.avatar}
@@ -122,7 +123,7 @@ export function ProfileMenu({
                 {profile.avatar}
               </div>
               <div className="profile-head-meta">
-                <strong>{profile.name}</strong>
+                <strong>{displayName}</strong>
                 <span className="profile-sub">
                   Level {progress.level} · {progress.xp} XP
                   {roomCode ? ` · Room ${roomCode}` : ''}
