@@ -1621,6 +1621,137 @@ pre,
   display: flex;
 }
 
+/* Searchable Command Manual Side Panel */
+.manual-backdrop {
+  justify-content: flex-end;
+  z-index: 60;
+}
+
+.manual-panel {
+  width: min(420px, 94vw);
+  height: 100dvh;
+  border-radius: 0;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  box-shadow: -4px 0 0 var(--ink-outline);
+}
+
+.manual-header strong {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.manual-search-wrap {
+  padding: var(--space-3);
+  border-bottom: 2px solid var(--ink-outline);
+  background: var(--surface-alt);
+  flex-shrink: 0;
+}
+
+.manual-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.manual-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 2px solid var(--ink-outline);
+  background: var(--surface-alt);
+  box-shadow: var(--sticker-sm);
+}
+
+.manual-card.is-future {
+  border-style: dashed;
+  background: var(--bg);
+  box-shadow: none;
+}
+
+.manual-syntax {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.manual-cat,
+.manual-tier {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  border: 1.5px solid var(--ink-outline);
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.manual-tier {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.manual-summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.manual-example-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--ink-outline);
+  background: var(--terminal-bg);
+  color: var(--terminal-ink);
+}
+
+.manual-example {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #5eead4;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.manual-example-row .btn {
+  flex-shrink: 0;
+}
+
+.manual-future-section {
+  padding-top: var(--space-3);
+  border-top: 2px dashed var(--ink-outline);
+}
+
+.manual-future-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.manual-trigger-btn {
+  flex-shrink: 0;
+}
+
 .drawer-sheet {
   width: min(320px, 86vw);
   height: 100dvh;

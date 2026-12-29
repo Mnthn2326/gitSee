@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
 
 export interface TerminalLogEntry {
   id: string;
@@ -14,6 +14,7 @@ interface TerminalInputProps {
   outputLog: TerminalLogEntry[];
   completionFiles: string[];
   branches: string[];
+  prefill?: { id: number; text: string } | null;
 }
 
 const COMMAND_SUGGESTIONS = [
@@ -95,12 +96,21 @@ export function TerminalInput({
   outputLog,
   completionFiles,
   branches,
+  prefill = null,
 }: TerminalInputProps) {
   const [value, setValue] = useState('');
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const [outputOpen, setOutputOpen] = useState(true);
   const [outputHeight, setOutputHeight] = useState(96);
   const dragStartRef = useRef<{ y: number; h: number } | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!prefill) return;
+    setValue(prefill.text);
+    setHistoryIndex(null);
+    inputRef.current?.focus();
+  }, [prefill?.id, prefill?.text]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -210,6 +220,7 @@ export function TerminalInput({
           &gt;
         </span>
         <input
+          ref={inputRef}
           className="terminal-input"
           type="text"
           value={value}

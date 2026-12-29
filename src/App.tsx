@@ -4,6 +4,7 @@ import { ConflictConfetti, FloatingReactions } from './components/CelebrationEff
 import { FileEditor } from './components/FileEditor';
 import { FileExplorer } from './components/FileExplorer';
 import { GitBoard, type ActiveAnimation } from './components/GitBoard';
+import { ManualPanel } from './components/ManualPanel';
 import { ProfileMenu } from './components/ProfileMenu';
 import { RightPanel, type RightTabId } from './components/RightPanel';
 import { StatusStrip } from './components/StatusStrip';
@@ -94,6 +95,8 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState<'left' | 'right' | null>(null);
   const [mobileView, setMobileView] = useState<MobileView>('board');
   const [headerCopied, setHeaderCopied] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [terminalPrefill, setTerminalPrefill] = useState<{ id: number; text: string } | null>(null);
 
   const [selfId] = useState<string>(makeSelfId);
   const [profile, setProfile] = useState<ProfileSettings>({
@@ -126,6 +129,7 @@ export function App() {
   const toastTimersRef = useRef<Map<string, number>>(new Map());
   const runIdRef = useRef(0);
   const fileEffectIdRef = useRef(0);
+  const prefillIdRef = useRef(0);
   const seqRef = useRef(0);
   const transportRef = useRef<RoomTransport | null>(null);
   const roomRef = useRef<RoomState | null>(null);
@@ -212,6 +216,7 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setDrawerOpen(null);
+        setManualOpen(false);
       }
     };
     window.addEventListener('beforeunload', onBeforeUnload);
@@ -797,6 +802,14 @@ export function App() {
     pushToast({ tone: 'info', message: 'Reset demo repository.' });
   }
 
+  const handleTryCommand = useCallback((example: string) => {
+    prefillIdRef.current += 1;
+    setTerminalPrefill({ id: prefillIdRef.current, text: example });
+    setManualOpen(false);
+    setDrawerOpen(null);
+    setMobileView('board');
+  }, []);
+
   function handleHeaderCopyRoom() {
     if (!room || typeof window === 'undefined') return;
     const url = new URL(window.location.href);
@@ -1027,6 +1040,15 @@ export function App() {
             >
               ☰
             </button>
+            <button
+              type="button"
+              className={`btn btn-sm manual-trigger-btn ${manualOpen ? 'btn-active' : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={manualOpen}
+              onClick={() => setManualOpen((prev) => !prev)}
+            >
+              Manual
+            </button>
             <ProfileMenu
               profile={profile}
               progress={progress}
@@ -1095,6 +1117,7 @@ export function App() {
               outputLog={terminalLog}
               completionFiles={workingFileNames}
               branches={branchNames}
+              prefill={terminalPrefill}
             />
           </main>
 
@@ -1166,6 +1189,13 @@ export function App() {
             </button>
           ))}
         </nav>
+
+        {/* Searchable Command Manual */}
+        <ManualPanel
+          open={manualOpen}
+          onClose={() => setManualOpen(false)}
+          onTryCommand={handleTryCommand}
+        />
 
         {/* Bottom-right non-blocking Toasts (max 3, 4s auto-hide) */}
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
