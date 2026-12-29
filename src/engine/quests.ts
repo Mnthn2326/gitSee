@@ -91,7 +91,7 @@ export function applyChaosTeammateEdit(remote: RemoteState, author = 'Teammate-B
   const tipId = remote.branches.main;
   const tip = tipId ? remote.commits[tipId] : undefined;
   const baseSnapshot = tip?.snapshot ?? {};
-  const existingReadme = baseSnapshot['README.md'] ?? '# Git Crew\nWelcome aboard!\n';
+  const existingReadme = baseSnapshot['README.md'] ?? '# GitSee\nWelcome aboard!\n';
   const chaosId = `ch${Object.keys(remote.commits).length + 1}a0f${tipId ? tipId.slice(0, 2) : '00'}`;
 
   const nextReadme = `${existingReadme.trimEnd()}\nChaos update by ${author}: rockets enabled!\n`;

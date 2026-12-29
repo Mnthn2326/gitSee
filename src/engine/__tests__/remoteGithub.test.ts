@@ -66,7 +66,7 @@ describe('remote & GitHub engine', () => {
 
       const verboseRes = runRemote(initial, ['-v'], 'git remote -v');
       expect(verboseRes.ok).toBe(true);
-      expect(verboseRes.explanation).toContain('https://github.com/git-crew/playground.git');
+      expect(verboseRes.explanation).toContain('https://github.com/gitsee/playground.git');
 
       const addRes = runRemote(
         initial,
@@ -125,8 +125,8 @@ describe('remote & GitHub engine', () => {
 
       const res = runClone(
         blankLocal,
-        ['https://github.com/git-crew/app.git'],
-        'git clone https://github.com/git-crew/app.git',
+        ['https://github.com/gitsee/app.git'],
+        'git clone https://github.com/gitsee/app.git',
       );
 
       expect(res.ok).toBe(true);
@@ -134,7 +134,7 @@ describe('remote & GitHub engine', () => {
       expect(res.newState.branches.main).toBe('r2b3c4d');
       expect(res.newState.remoteTracking?.['origin/main']).toBe('r2b3c4d');
       expect(res.newState.upstreams?.main).toBe('origin/main');
-      expect(res.newState.remotes?.origin).toBe('https://github.com/git-crew/app.git');
+      expect(res.newState.remotes?.origin).toBe('https://github.com/gitsee/app.git');
       expect(res.newState.working['app.js']).toBe('console.log("hi");\n');
       expect(res.newState.staging['app.js']).toBe('console.log("hi");\n');
       expect(res.newState.commits['r2b3c4d']).toBeDefined();
@@ -373,8 +373,8 @@ describe('remote & GitHub engine', () => {
       const res = runGh(initial, ['repo', 'create', 'my-crew-app'], 'gh repo create my-crew-app');
 
       expect(res.ok).toBe(true);
-      expect(res.newState.remote.url).toBe('https://github.com/git-crew/my-crew-app.git');
-      expect(initial.remote.url).toBe('https://github.com/git-crew/playground.git');
+      expect(res.newState.remote.url).toBe('https://github.com/gitsee/my-crew-app.git');
+      expect(initial.remote.url).toBe('https://github.com/gitsee/playground.git');
       expect(res.events).toEqual([
         { type: 'PR_UPDATED', id: 0, action: 'repo-create', title: 'my-crew-app' },
       ]);

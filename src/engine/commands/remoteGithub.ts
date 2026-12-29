@@ -381,7 +381,7 @@ export function runClone(state: GitState, args: string[], command: string): Comm
       state,
       command,
       'Missing repository URL to clone.',
-      'Provide a URL like `git clone https://github.com/git-crew/playground.git`.',
+      'Provide a URL like `git clone https://github.com/gitsee/playground.git`.',
     );
   }
 
@@ -861,7 +861,7 @@ export function runGh(state: GitState, args: string[], command: string): Command
 
     const url = name.includes('/')
       ? `https://github.com/${name}.git`
-      : `https://github.com/git-crew/${name}.git`;
+      : `https://github.com/gitsee/${name}.git`;
     const nextRemotes = getRemotesMap(state);
     if (hasRemote(nextRemotes, state.remote.name)) {
       nextRemotes[state.remote.name] = url;

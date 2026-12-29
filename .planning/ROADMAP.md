@@ -1,6 +1,6 @@
-# Roadmap: Git Crew
+# Roadmap: GitSee
 
-**Overview:** Five incremental phases taking Git Crew from a rock-solid pure TypeScript Git engine to a playful multiplayer Git & GitHub game for 3+ friends. Every phase ends with committed small steps and a working screen before starting the next feature.
+**Overview:** Five incremental phases taking GitSee from a rock-solid pure TypeScript Git engine to a playful multiplayer Git & GitHub game for 3+ friends. Every phase ends with committed small steps and a working screen before starting the next feature.
 
 > **Note:** `docs/design.md` was not yet created when this roadmap was initialized. Before planning Phase 3 (quests/Predict First/Chaos) and Phase 4 (rooms), confirm the open gameplay choices tracked in `.planning/STATE.md` (or finish `docs/design.md` during `/gsd-discuss-phase`).
 

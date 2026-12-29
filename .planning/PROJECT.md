@@ -1,8 +1,8 @@
-# Git Crew
+# GitSee
 
 ## What This Is
 
-**Git Crew** is a playful, multiplayer web game for 3+ friends learning Git and GitHub together by visually animating every command across the four zones of a repository (**Working Folder → Staging Area → Local Repo → Remote**).
+**GitSee** is a playful, multiplayer web game for 3+ friends learning Git and GitHub together by visually animating every command across the four zones of a repository (**Working Folder → Staging Area → Local Repo → Remote**).
 
 ## Core Value
 

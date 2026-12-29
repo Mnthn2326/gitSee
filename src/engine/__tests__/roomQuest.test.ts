@@ -66,7 +66,7 @@ describe('3-player room sync and merge conflict quest', () => {
       ...localA,
       working: {
         ...localA.working,
-        'README.md': '# Git Crew\nWelcome aboard!\nAsha shipped feature A!\n',
+        'README.md': '# GitSee\nWelcome aboard!\nAsha shipped feature A!\n',
       },
     };
     const addA = runCommand(localA, 'git add README.md');
@@ -106,7 +106,7 @@ describe('3-player room sync and merge conflict quest', () => {
       ...localB,
       working: {
         ...localB.working,
-        'README.md': '# Git Crew\nWelcome aboard!\nBen shipped feature B!\n',
+        'README.md': '# GitSee\nWelcome aboard!\nBen shipped feature B!\n',
       },
     };
     localB = runCommand(localB, 'git add README.md').newState;
@@ -147,7 +147,7 @@ describe('3-player room sync and merge conflict quest', () => {
       ...localB,
       working: {
         ...localB.working,
-        'README.md': '# Git Crew\nWelcome aboard!\nAsha shipped feature A & Ben shipped feature B!\n',
+        'README.md': '# GitSee\nWelcome aboard!\nAsha shipped feature A & Ben shipped feature B!\n',
       },
     };
     localB = runCommand(localB, 'git add README.md').newState;

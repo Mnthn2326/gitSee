@@ -225,7 +225,7 @@ export function runConfig(state: GitState, args: string[], command: string): Com
       `Missing a value for \`${key}\`.`,
       key === 'user.name'
         ? 'Pass your name in quotes, like `git config user.name "Ada Lovelace"`.'
-        : 'Pass an email address, like `git config user.email "ada@gitcrew.dev"`.',
+        : 'Pass an email address, like `git config user.email "ada@gitsee.dev"`.',
     );
   }
 
@@ -384,7 +384,7 @@ export function runCommit(state: GitState, args: string[], command: string): Com
   }
 
   const commitId = hashCommitId(state.headBranch, parentIds, trimmedMessage, state.staging);
-  const author = state.config?.userName?.trim() || 'crew-host';
+  const author = state.config?.userName?.trim() || 'gitsee-host';
 
   const newCommit: Commit = {
     id: commitId,

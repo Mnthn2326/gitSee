@@ -75,17 +75,17 @@ describe('basics commands engine', () => {
       const state = createInitialState();
       const result = runConfig(
         state,
-        ['--global', 'user.email', 'ada@gitcrew.dev'],
-        'git config --global user.email ada@gitcrew.dev',
+        ['--global', 'user.email', 'ada@gitsee.dev'],
+        'git config --global user.email ada@gitsee.dev',
       );
 
       expect(result.ok).toBe(true);
-      expect(result.newState.config?.userEmail).toBe('ada@gitcrew.dev');
+      expect(result.newState.config?.userEmail).toBe('ada@gitsee.dev');
       expect(result.events).toEqual([
         {
           type: 'CONFIG_UPDATED',
           key: 'user.email',
-          value: 'ada@gitcrew.dev',
+          value: 'ada@gitsee.dev',
         },
       ]);
       expect(result.explanation).toContain('global');

@@ -9,14 +9,14 @@ import { createInitialState } from '../initialState';
 import { getFileStatus } from '../status';
 import type { Commit, GitState } from '../types';
 
-function makeCleanState(snapshot: Record<string, string> = { 'README.md': '# Git Crew\n' }): GitState {
+function makeCleanState(snapshot: Record<string, string> = { 'README.md': '# GitSee\n' }): GitState {
   const base = createInitialState();
   const rootCommit: Commit = {
     id: 'c100001',
     message: 'Initial commit',
     parentIds: [],
     snapshot: { ...snapshot },
-    author: 'crew-host',
+    author: 'gitsee-host',
   };
 
   return {
@@ -52,7 +52,7 @@ function addCommitToBranch(
     message,
     parentIds: parentId ? [parentId] : [],
     snapshot: { ...snapshot },
-    author: 'crew-player',
+    author: 'gitsee-player',
   };
   const nextCommits = { ...state.commits, [id]: commit };
   const nextBranches = { ...state.branches, [branch]: id };

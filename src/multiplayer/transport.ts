@@ -57,8 +57,8 @@ export function createMemoryRoomHub() {
  */
 export function createBroadcastTransport(roomCode: string): RoomTransport {
   const normalized = roomCode.toUpperCase();
-  const channelName = `git-crew-room-${normalized}`;
-  const storageKey = `git-crew-msg-${normalized}`;
+  const channelName = `gitsee-room-${normalized}`;
+  const storageKey = `gitsee-msg-${normalized}`;
   const listeners = new Set<(message: RoomMessage) => void>();
   let closed = false;
 

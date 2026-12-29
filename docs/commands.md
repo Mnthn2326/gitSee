@@ -1,6 +1,6 @@
-# Git Crew — Everyday Git Commands & GitHub Actions Reference
+# GitSee — Everyday Git Commands & GitHub Actions Reference
 
-This document is the single source of truth for **Git Crew**'s simulated Git engine, event-driven SVG + Motion animations, one-line plain-English explanations, and friendly error messages.
+This document is the single source of truth for **GitSee**'s simulated Git engine, event-driven SVG + Motion animations, one-line plain-English explanations, and friendly error messages.
 
 > **Architecture reminder:** Every command in the pure TypeScript engine returns `{ newState, events[], explanation }` (or a friendly error with no state mutation). The UI only animates `events[]`. No real shell commands are ever executed from user input.
 
@@ -14,7 +14,7 @@ This document is the single source of truth for **Git Crew**'s simulated Git eng
 
 ## The Four Zones
 
-Every command or GitHub action is mapped against the four zones shown on the Git Crew board:
+Every command or GitHub action is mapped against the four zones shown on the GitSee board:
 
 ```mermaid
 flowchart LR
@@ -168,7 +168,7 @@ flowchart LR
 
 ## 7. GitHub Actions (Web & Collaboration)
 
-These actions happen on the **Remote (RM)** side (GitHub web UI) and interact with local repos in multiplayer Git Crew rooms.
+These actions happen on the **Remote (RM)** side (GitHub web UI) and interact with local repos in multiplayer GitSee rooms.
 
 | Action | Tier | Working Folder (WF) | Staging (ST) | Local Repo (LR) | Remote (RM) | Common Beginner Mistakes | Suggested Animation (SVG + Motion) |
 | --- | :---: | --- | --- | --- | --- | --- | --- |
@@ -208,7 +208,7 @@ These actions happen on the **Remote (RM)** side (GitHub web UI) and interact wi
 4. **`push --force` vs `push --force-with-lease`**:
    - Always teach `--force-with-lease` so players see the safety check against overwriting a teammate's commit in multiplayer rooms.
 5. **Local `main` vs `origin/main` vs GitHub `main`**:
-   - Three distinct labels on the Git Crew board! Making all three visible removes the #1 beginner confusion around `fetch`, `pull`, `push`, and PR merges.
+   - Three distinct labels on the GitSee board! Making all three visible removes the #1 beginner confusion around `fetch`, `pull`, `push`, and PR merges.
 
 ---
 

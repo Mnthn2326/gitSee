@@ -24,7 +24,7 @@ export function parseCommand(input: string): ParseResult {
     return {
       ok: false,
       message: 'Chained or shell commands are blocked here.',
-      hint: 'Git Crew simulates Git safely—type one plain command like `git add index.html`.',
+      hint: 'GitSee simulates Git safely—type one plain command like `git add index.html`.',
     };
   }
 

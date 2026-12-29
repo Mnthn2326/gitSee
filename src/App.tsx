@@ -471,11 +471,11 @@ export function App() {
         <header className="topbar">
           <div className="brand">
             <div className="brand-mark" aria-hidden="true">
-              GC
+              GS
             </div>
             <div>
               <h1>
-                Git Crew <span className="scope-pill">v1 animations</span>
+                GitSee <span className="scope-pill">v1 animations</span>
               </h1>
               <p>See every simulated Git &amp; GitHub command move across the five zones</p>
             </div>
@@ -531,7 +531,7 @@ export function App() {
           />
         )}
 
-        <section className="board-card" aria-label="Git Crew five-zone visual board">
+        <section className="board-card" aria-label="GitSee five-zone visual board">
           <div className="board-header">
             <span className="board-caption">Five-Zone Repository Board</span>
             <span

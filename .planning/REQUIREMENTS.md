@@ -1,4 +1,4 @@
-# Requirements: Git Crew
+# Requirements: GitSee
 
 **Defined:** 2026-12-29
 **Core Value:** Teach Git and GitHub to 3+ friends through a playful, simulated, animated game where every command visibly transforms **Working Folder → Staging Area → Local Repo → Remote**.
