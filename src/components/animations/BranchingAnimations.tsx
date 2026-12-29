@@ -130,54 +130,55 @@ export function BranchingAnimations({
             />
 
             {/* Branch pill dropping in and clipping onto Local Repo commit */}
-            <motion.g
-              initial={{ x: startX, y: startY, opacity: 0, scale: 0.6 }}
-              animate={{
-                x: [startX, targetX, targetX],
-                y: [startY, targetY + 4, targetY],
-                opacity: [0, 1, 1],
-                scale: [0.6, 1.08, 1],
-              }}
-              transition={{
-                duration: 0.62 * scale,
-                delay,
-                times: [0, 0.68, 1],
-                ease: 'easeOut',
-              }}
-            >
-              <rect
-                x={-pillW / 2}
-                y={-12}
-                width={pillW}
-                height={24}
-                rx={12}
-                fill={pillColor}
-                stroke="#ffffff"
-                strokeWidth={2}
-              />
-              <text
-                x={0}
-                y={4}
-                textAnchor="middle"
-                fontFamily="JetBrains Mono, ui-monospace, monospace"
-                fontSize={10.5}
-                fontWeight={700}
-                fill="#ffffff"
+            <g transform={`translate(${targetX}, ${targetY})`}>
+              <motion.g
+                initial={{ x: startX - targetX, y: startY - targetY, opacity: 0 }}
+                animate={{
+                  x: [startX - targetX, 0, 0],
+                  y: [startY - targetY, 4, 0],
+                  opacity: [0, 1, 1],
+                }}
+                transition={{
+                  duration: 0.62 * scale,
+                  delay,
+                  times: [0, 0.68, 1],
+                  ease: 'easeOut',
+                }}
               >
-                {ev.name}
-              </text>
-              <text
-                x={0}
-                y={-18}
-                textAnchor="middle"
-                fontFamily="Inter, system-ui, sans-serif"
-                fontSize={9}
-                fontWeight={700}
-                fill={pillColor}
-              >
-                {ev.commitId.slice(0, 5)} · {branchCountBefore}→{branchCountAfter}
-              </text>
-            </motion.g>
+                <rect
+                  x={-pillW / 2}
+                  y={-12}
+                  width={pillW}
+                  height={24}
+                  rx={12}
+                  fill={pillColor}
+                  stroke="#ffffff"
+                  strokeWidth={2}
+                />
+                <text
+                  x={0}
+                  y={4}
+                  textAnchor="middle"
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fontSize={10.5}
+                  fontWeight={700}
+                  fill="#ffffff"
+                >
+                  {ev.name}
+                </text>
+                <text
+                  x={0}
+                  y={-18}
+                  textAnchor="middle"
+                  fontFamily="Inter, system-ui, sans-serif"
+                  fontSize={9}
+                  fontWeight={700}
+                  fill={pillColor}
+                >
+                  {ev.commitId.slice(0, 5)} · {branchCountBefore}→{branchCountAfter}
+                </text>
+              </motion.g>
+            </g>
           </g>
         );
       })}

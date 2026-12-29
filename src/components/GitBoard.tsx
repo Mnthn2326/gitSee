@@ -469,12 +469,16 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
                 </text>
                 <text
                   x={0}
-                  y={cy + (isHead ? 32 : 27)}
+                  y={cy + (isHead ? 31 : 27)}
                   textAnchor="middle"
                   fontFamily="Inter, system-ui, sans-serif"
                   fontSize={10.5}
                   fontWeight={isHead ? 700 : 500}
                   fill="#1e3a8a"
+                  stroke="#edf4ff"
+                  strokeWidth={5}
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
                 >
                   {commit.message.length > 20 ? `${commit.message.slice(0, 19)}…` : commit.message}
                 </text>
