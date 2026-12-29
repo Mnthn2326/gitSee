@@ -1,0 +1,22 @@
+{
+  "project_name": "Git Crew",
+  "mode": "interactive",
+  "depth": "standard",
+  "workflow": {
+    "small_steps": true,
+    "commit_per_step": true,
+    "show_working_screen_before_next_feature": true,
+    "tdd_per_command": true
+  },
+  "stack": {
+    "frontend": "react-ts-vite",
+    "animation": "svg-motion",
+    "multiplayer": "firebase",
+    "test": "vitest"
+  },
+  "source_docs": {
+    "commands": "docs/commands.md",
+    "design": null
+  },
+  "notes": "docs/design.md and AGENTS.md were not present when /gsd-new-project ran; open design decisions are tracked in .planning/STATE.md."
+}
