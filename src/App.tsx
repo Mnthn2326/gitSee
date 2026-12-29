@@ -169,7 +169,16 @@ export function App() {
       seqRef.current += 1;
       const id = `toast-${seqRef.current}`;
       const nextToast: ToastItem = { id, ...params };
-      setToasts((prev) => [nextToast, ...prev].slice(0, 3));
+      setToasts((prev) => {
+        if (
+          prev[0] &&
+          prev[0].message === params.message &&
+          prev[0].command === params.command
+        ) {
+          return prev;
+        }
+        return [nextToast, ...prev].slice(0, 3);
+      });
       const timer = window.setTimeout(() => {
         dismissToast(id);
       }, 4000);
@@ -921,7 +930,10 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion={motionMode}>
-      <div className="ide-shell" data-mobile-view={mobileView}>
+      <div
+        className={`ide-shell ${!rightOpen ? 'is-toast-top' : ''}`}
+        data-mobile-view={mobileView}
+      >
         {/* Top Header */}
         <header className="ide-header">
           <div className="header-left">
@@ -1106,10 +1118,12 @@ export function App() {
           <div
             className="drawer-backdrop"
             onClick={() => setDrawerOpen(null)}
-            aria-hidden="true"
           >
             <div
               className={`drawer-sheet drawer-${drawerOpen}`}
+              role="dialog"
+              aria-modal="true"
+              aria-label={drawerOpen === 'left' ? 'Files drawer' : 'Room drawer'}
               onClick={(e) => e.stopPropagation()}
             >
               {drawerOpen === 'left'

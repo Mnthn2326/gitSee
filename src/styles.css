@@ -1209,17 +1209,22 @@ pre,
   color: var(--ink-muted);
 }
 
-/* Toasts — bottom right, max 3, never cover terminal input */
+/* Toasts — bottom right when right panel is open; top right when collapsed/narrow so terminal controls are never covered */
 .toast-stack {
   position: fixed;
-  right: var(--space-3);
-  bottom: var(--space-3);
-  width: min(300px, calc(100vw - 24px));
+  right: var(--space-4);
+  bottom: var(--space-4);
+  width: min(260px, calc(100vw - 24px));
   display: flex;
   flex-direction: column-reverse;
   gap: var(--space-2);
   z-index: 40;
   pointer-events: none;
+}
+
+.is-toast-top .toast-stack {
+  bottom: auto;
+  top: calc(var(--header-h) + var(--panel-header-h) + var(--space-6));
 }
 
 .toast-card {
@@ -1627,9 +1632,11 @@ pre,
     display: inline-flex;
   }
 
-  /* Keep toasts above bottom terminal input on single-column viewports */
+  /* Never cover bottom terminal controls on single-column viewports */
   .toast-stack {
-    bottom: 168px;
+    bottom: auto;
+    top: calc(var(--header-h) + var(--panel-header-h) + var(--space-6));
+    right: var(--space-3);
   }
 }
 
@@ -1645,6 +1652,19 @@ pre,
   .drawer-toggle,
   .header-quest-pill {
     display: none;
+  }
+
+  .status-strip {
+    height: auto;
+    min-height: var(--panel-header-h);
+    padding: var(--space-1) var(--space-2);
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .status-controls {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .header-center {
@@ -1714,8 +1734,10 @@ pre,
   }
 
   .toast-stack {
-    bottom: 68px;
+    bottom: auto;
+    top: calc(var(--header-h) + var(--space-4));
     right: var(--space-2);
-    width: calc(100vw - 16px);
+    left: var(--space-2);
+    width: auto;
   }
 }
