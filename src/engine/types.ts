@@ -16,6 +16,7 @@ export interface Commit {
   snapshot: Record<string, string>;
   author: string;
   authorColor?: string;
+  authorAvatar?: string;
 }
 
 export interface StashEntry {
@@ -48,6 +49,7 @@ export interface GitConfig {
   userName: string;
   userEmail: string;
   userColor?: string;
+  userAvatar?: string;
 }
 
 export interface MergeState {

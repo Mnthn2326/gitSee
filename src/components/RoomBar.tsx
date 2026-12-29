@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import type { QuestSnapshot } from '../engine/quests';
-import type { RoomState } from '../engine/room';
+import { REACTION_EMOJIS, type RoomFeedEntry, type RoomState } from '../engine/room';
 
 interface RoomBarProps {
   room: RoomState | null;
   selfId: string;
   quest: QuestSnapshot;
+  activityFeed: RoomFeedEntry[];
   onJoinRoom: (roomCode: string, playerName: string) => void;
   onLeaveRoom: () => void;
   onChaosEdit: () => void;
   onOpenEditor: (file: string) => void;
+  onReact: (emoji: string) => void;
   hasConflict: boolean;
 }
 
@@ -17,10 +19,12 @@ export function RoomBar({
   room,
   selfId,
   quest,
+  activityFeed,
   onJoinRoom,
   onLeaveRoom,
   onChaosEdit,
   onOpenEditor,
+  onReact,
   hasConflict,
 }: RoomBarProps) {
   const [roomInput, setRoomInput] = useState(room?.code ?? 'CREW42');
@@ -82,7 +86,13 @@ export function RoomBar({
                   key={p.id}
                   className={`player-pill ${p.id === selfId ? 'is-self' : ''}`}
                   style={{ borderColor: p.color }}
-                  title={p.lastCommand ? `Last: ${p.lastCommand}` : 'Ready'}
+                  title={
+                    p.editingFile
+                      ? `${p.name} is editing ${p.editingFile}`
+                      : p.lastCommand
+                        ? `Last: ${p.lastCommand}`
+                        : 'Ready'
+                  }
                 >
                   {p.avatar ? (
                     <span aria-hidden="true">{p.avatar}</span>
@@ -91,6 +101,9 @@ export function RoomBar({
                   )}
                   {p.name}
                   <span className="player-branch">({p.branch})</span>
+                  {p.editingFile && (
+                    <span className="player-editing-tag">editing {p.editingFile}</span>
+                  )}
                 </span>
               ))}
             </div>
@@ -145,16 +158,34 @@ export function RoomBar({
         </div>
       </div>
 
-      {room && room.feed.length > 0 && (
-        <div className="crew-feed" aria-label="Recent crew activity">
-          {room.feed.slice(0, 4).map((entry) => (
-            <span key={entry.id} className={`feed-pill feed-${entry.kind}`}>
-              <span className="player-dot" style={{ backgroundColor: entry.color }} />
-              {entry.summary}
-            </span>
+      <div className="social-row">
+        <div className="reaction-bar" role="group" aria-label="Send emoji reaction">
+          <span className="social-label">React:</span>
+          {REACTION_EMOJIS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              className="react-btn"
+              onClick={() => onReact(emoji)}
+              aria-label={`React with ${emoji}`}
+            >
+              {emoji}
+            </button>
           ))}
         </div>
-      )}
+
+        {activityFeed.length > 0 && (
+          <div className="crew-feed" aria-label="Live activity feed">
+            <span className="social-label">Live feed:</span>
+            {activityFeed.slice(0, 4).map((entry) => (
+              <span key={entry.id} className={`feed-pill feed-${entry.kind}`}>
+                <span className="player-dot" style={{ backgroundColor: entry.color }} />
+                {entry.summary}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

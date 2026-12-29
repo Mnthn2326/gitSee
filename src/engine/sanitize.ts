@@ -1,5 +1,5 @@
 import type { Commit, PullRequest, RemoteState } from './types';
-import type { RoomFeedEntry, RoomMessage, RoomPlayer } from './room';
+import { REACTION_EMOJIS, type RoomFeedEntry, type RoomMessage, type RoomPlayer } from './room';
 
 export const MAX_PLAYER_NAME_LENGTH = 18;
 export const MAX_ROOM_CODE_LENGTH = 12;
@@ -82,11 +82,20 @@ function validatePlayer(raw: unknown): RoomPlayer | null {
       ? stripUnsafeChars(raw.avatar)
       : undefined;
 
+  const editingFile =
+    typeof raw.editingFile === 'string' &&
+    raw.editingFile.length > 0 &&
+    raw.editingFile.length <= 120 &&
+    !raw.editingFile.includes('..')
+      ? stripUnsafeChars(raw.editingFile)
+      : undefined;
+
   return {
     id: stripUnsafeChars(raw.id),
     name,
     color: raw.color,
     ...(avatar ? { avatar } : {}),
+    ...(editingFile ? { editingFile } : {}),
     branch: raw.branch,
     lastCommand,
     lastSeenAt: raw.lastSeenAt,
@@ -126,6 +135,13 @@ function validateCommit(raw: unknown): Commit | null {
       ? raw.authorColor
       : undefined;
 
+  const authorAvatar =
+    typeof raw.authorAvatar === 'string' &&
+    raw.authorAvatar.length > 0 &&
+    raw.authorAvatar.length <= 8
+      ? stripUnsafeChars(raw.authorAvatar)
+      : undefined;
+
   return {
     id: stripUnsafeChars(raw.id),
     message: sanitizeCommitMessage(raw.message) || '(no message)',
@@ -133,6 +149,7 @@ function validateCommit(raw: unknown): Commit | null {
     snapshot,
     author: sanitizePlayerName(raw.author, 'unknown'),
     ...(authorColor ? { authorColor } : {}),
+    ...(authorAvatar ? { authorAvatar } : {}),
   };
 }
 
@@ -276,6 +293,63 @@ export function validateRoomMessage(raw: unknown): RoomMessage | null {
         roomCode,
         playerId: stripUnsafeChars(raw.playerId),
         timestamp,
+      };
+    }
+    case 'REACTION': {
+      if (!isPlainRecord(raw.reaction) || hasForbiddenKey(raw.reaction)) return null;
+      const r = raw.reaction;
+      if (typeof r.id !== 'string' || r.id.length === 0 || r.id.length > 80) return null;
+      if (typeof r.playerId !== 'string' || r.playerId.length === 0 || r.playerId.length > 64) {
+        return null;
+      }
+      if (typeof r.playerName !== 'string') return null;
+      if (typeof r.color !== 'string' || !HEX_COLOR_PATTERN.test(r.color)) return null;
+      if (
+        typeof r.emoji !== 'string' ||
+        !(REACTION_EMOJIS as readonly string[]).includes(r.emoji)
+      ) {
+        return null;
+      }
+      if (typeof r.timestamp !== 'number' || !Number.isFinite(r.timestamp)) return null;
+
+      return {
+        type: 'REACTION',
+        roomCode,
+        reaction: {
+          id: stripUnsafeChars(r.id),
+          playerId: stripUnsafeChars(r.playerId),
+          playerName: sanitizePlayerName(r.playerName),
+          color: r.color,
+          emoji: r.emoji,
+          timestamp: r.timestamp,
+        },
+      };
+    }
+    case 'EDITING': {
+      if (
+        typeof raw.playerId !== 'string' ||
+        raw.playerId.length === 0 ||
+        raw.playerId.length > 64
+      ) {
+        return null;
+      }
+      if (typeof raw.timestamp !== 'number' || !Number.isFinite(raw.timestamp)) return null;
+      if (raw.file !== null) {
+        if (
+          typeof raw.file !== 'string' ||
+          raw.file.length === 0 ||
+          raw.file.length > 120 ||
+          raw.file.includes('..')
+        ) {
+          return null;
+        }
+      }
+      return {
+        type: 'EDITING',
+        roomCode,
+        playerId: stripUnsafeChars(raw.playerId),
+        file: raw.file === null ? null : stripUnsafeChars(raw.file),
+        timestamp: raw.timestamp,
       };
     }
     case 'REQUEST_SYNC': {

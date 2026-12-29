@@ -1,5 +1,6 @@
 import { MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ConflictConfetti, FloatingReactions } from './components/CelebrationEffects';
 import { ExplanationBanner } from './components/ExplanationBanner';
 import { FileEditor } from './components/FileEditor';
 import { FileExplorer } from './components/FileExplorer';
@@ -34,7 +35,9 @@ import {
   createRoomState,
   pickPlayerColor,
   withSyncedRemote,
+  type RoomFeedEntry,
   type RoomPlayer,
+  type RoomReaction,
   type RoomState,
 } from './engine/room';
 import { sanitizePlayerName, sanitizeRoomCode } from './engine/sanitize';
@@ -109,6 +112,9 @@ export function App() {
   const [commandsLearned, setCommandsLearned] = useState<string[]>([]);
   const [totalSuccessfulCommands, setTotalSuccessfulCommands] = useState(0);
   const [fileActionsCount, setFileActionsCount] = useState(0);
+  const [localFeed, setLocalFeed] = useState<RoomFeedEntry[]>([]);
+  const [activeReactions, setActiveReactions] = useState<RoomReaction[]>([]);
+  const [confettiKey, setConfettiKey] = useState(0);
   const [room, setRoom] = useState<RoomState | null>(null);
 
   const [lastReplay, setLastReplay] = useState<{
@@ -206,6 +212,19 @@ export function App() {
         name: safeName,
         email: prev.email === DEFAULT_FAKE_EMAIL ? makeFakeEmail(safeName) : prev.email,
       }));
+      setGitState((prev) => {
+        const next: GitState = {
+          ...prev,
+          config: {
+            userName: safeName,
+            userEmail: prev.config?.userEmail || makeFakeEmail(safeName),
+            userColor: currentProfile.color,
+            userAvatar: currentProfile.avatar,
+          },
+        };
+        gitStateRef.current = next;
+        return next;
+      });
 
       const initialRoom = createRoomState(normalized, gitStateRef.current.remote, player);
       roomRef.current = initialRoom;
@@ -228,6 +247,12 @@ export function App() {
           // Sync remote into local repo cleanly whenever a teammate updates the shared Remote
           if (next.remote !== prev.remote) {
             setGitState((localPrev) => withSyncedRemote(localPrev, next.remote));
+          }
+          if (msg.type === 'REACTION') {
+            pushFloatingReaction(msg.reaction);
+          }
+          if (msg.type === 'COMMAND_SYNC' && msg.resolvedAfterConflict) {
+            setConfettiKey((k) => k + 1);
           }
           return next;
         });
@@ -256,6 +281,60 @@ export function App() {
     }
   }, [joinRoom, selfId]);
 
+  function pushFloatingReaction(reaction: RoomReaction) {
+    setActiveReactions((prev) => {
+      if (prev.some((r) => r.id === reaction.id)) return prev;
+      return [reaction, ...prev].slice(0, 6);
+    });
+    window.setTimeout(() => {
+      setActiveReactions((prev) => prev.filter((r) => r.id !== reaction.id));
+    }, 2000);
+  }
+
+  function handleSendReaction(emoji: string) {
+    const now = Date.now();
+    const current = profileRef.current;
+    const reaction: RoomReaction = {
+      id: `rx-${selfId}-${now}-${Math.random().toString(36).slice(2, 5)}`,
+      playerId: selfId,
+      playerName: current.name,
+      color: current.color,
+      emoji,
+      timestamp: now,
+    };
+    pushFloatingReaction(reaction);
+    playSoundCue('success', current.sound);
+
+    if (roomRef.current && transportRef.current) {
+      const msg = {
+        type: 'REACTION' as const,
+        roomCode: roomRef.current.code,
+        reaction,
+      };
+      const updated = applyRoomMessage(roomRef.current, msg);
+      roomRef.current = updated;
+      setRoom(updated);
+      transportRef.current.send(msg);
+    }
+  }
+
+  function selectEditingFile(file: string | null) {
+    setEditingFile(file);
+    if (roomRef.current && transportRef.current) {
+      const msg = {
+        type: 'EDITING' as const,
+        roomCode: roomRef.current.code,
+        playerId: selfId,
+        file,
+        timestamp: Date.now(),
+      };
+      const updated = applyRoomMessage(roomRef.current, msg);
+      roomRef.current = updated;
+      setRoom(updated);
+      transportRef.current.send(msg);
+    }
+  }
+
   function broadcastUpdate(params: {
     nextState: GitState;
     command: string;
@@ -264,12 +343,26 @@ export function App() {
     conflictSeen?: boolean;
     resolvedAfterConflict?: boolean;
   }) {
+    const now = Date.now();
+    const currentProfile = profileRef.current;
+    const entry: RoomFeedEntry = {
+      id: `${selfId}-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      playerId: selfId,
+      playerName: currentProfile.name,
+      color: currentProfile.color,
+      command: params.command,
+      summary: params.summary,
+      kind: params.kind,
+      timestamp: now,
+    };
+
+    // Always append to local activity feed so solo players see live updates too.
+    setLocalFeed((prev) => [entry, ...prev].slice(0, 12));
+
     const activeRoom = roomRef.current;
     const transport = transportRef.current;
     if (!activeRoom || !transport) return;
 
-    const now = Date.now();
-    const currentProfile = profileRef.current;
     // Never include profile.email in RoomPlayer or RoomMessage payloads.
     const player: RoomPlayer = {
       id: selfId,
@@ -288,16 +381,7 @@ export function App() {
       remote: params.nextState.remote,
       conflictSeen: params.conflictSeen,
       resolvedAfterConflict: params.resolvedAfterConflict,
-      entry: {
-        id: `${selfId}-${now}-${Math.random().toString(36).slice(2, 6)}`,
-        playerId: selfId,
-        playerName: player.name,
-        color: player.color,
-        command: params.command,
-        summary: params.summary,
-        kind: params.kind,
-        timestamp: now,
-      },
+      entry,
     };
 
     const updated = applyRoomMessage(activeRoom, msg);
@@ -374,10 +458,11 @@ export function App() {
 
       if (conflictEvent) {
         setLocalConflictSeen(true);
-        setEditingFile(conflictEvent.files[0] ?? 'README.md');
+        selectEditingFile(conflictEvent.files[0] ?? 'README.md');
       }
       if (resolvedNow) {
         setLocalResolvedAfterConflict(true);
+        setConfettiKey((k) => k + 1);
       }
 
       setGitState(result.newState);
@@ -409,14 +494,23 @@ export function App() {
         profileRef.current.sound,
       );
 
+      const isPushSuccess = result.events.some(
+        (e) => e.type === 'COMMITS_SYNCED' && e.direction === 'push' && !e.rejected,
+      );
+      const summary = conflictEvent
+        ? `${profileRef.current.name} hit a merge conflict!`
+        : resolvedNow
+          ? `${profileRef.current.name} resolved conflict & pushed to ${result.newState.headBranch}!`
+          : isPushSuccess
+            ? `${profileRef.current.name} pushed to ${result.newState.headBranch}`
+            : cmdName === 'git commit'
+              ? `${profileRef.current.name} committed on ${result.newState.headBranch}`
+              : `${profileRef.current.name} ran ${result.command}`;
+
       broadcastUpdate({
         nextState: result.newState,
         command: result.command,
-        summary: conflictEvent
-          ? `${profileRef.current.name} hit a merge conflict!`
-          : resolvedNow
-            ? `${profileRef.current.name} resolved & pushed ${result.newState.headBranch}!`
-            : `${profileRef.current.name} ran ${result.command}`,
+        summary,
         kind: conflictEvent ? 'conflict' : resolvedNow ? 'quest' : 'command',
         conflictSeen: Boolean(conflictEvent),
         resolvedAfterConflict: resolvedNow,
@@ -497,6 +591,7 @@ export function App() {
         userName: safeName,
         userEmail: safeEmail,
         userColor: currentColor,
+        userAvatar: profileRef.current.avatar,
       },
     };
 
@@ -547,14 +642,15 @@ export function App() {
       return next;
     });
 
-    if (patch.color) {
+    if (patch.color || patch.avatar) {
       setGitState((prev) => {
         const next: GitState = {
           ...prev,
           config: {
             userName: prev.config?.userName || profileRef.current.name,
             userEmail: prev.config?.userEmail || profileRef.current.email,
-            userColor: patch.color,
+            userColor: patch.color ?? profileRef.current.color,
+            userAvatar: patch.avatar ?? profileRef.current.avatar,
           },
         };
         gitStateRef.current = next;
@@ -682,6 +778,32 @@ export function App() {
         ? 'never'
         : 'user';
 
+  const editingPresence = useMemo(() => {
+    const map: Record<string, Array<{ playerName: string; color: string; avatar?: string }>> = {};
+    if (room) {
+      for (const p of Object.values(room.players)) {
+        if (!p.editingFile) continue;
+        if (!map[p.editingFile]) map[p.editingFile] = [];
+        map[p.editingFile].push({
+          playerName: p.id === selfId ? 'You' : p.name,
+          color: p.color,
+          avatar: p.avatar,
+        });
+      }
+    } else if (editingFile) {
+      map[editingFile] = [
+        {
+          playerName: 'You',
+          color: profile.color,
+          avatar: profile.avatar,
+        },
+      ];
+    }
+    return map;
+  }, [room, selfId, editingFile, profile.color, profile.avatar]);
+
+  const activityFeed = room?.feed ?? localFeed;
+
   return (
     <MotionConfig reducedMotion={motionMode}>
       <main className="app-shell">
@@ -741,14 +863,18 @@ export function App() {
           room={room}
           selfId={selfId}
           quest={quest}
+          activityFeed={activityFeed}
           onJoinRoom={joinRoom}
           onLeaveRoom={leaveRoom}
           onChaosEdit={handleChaosEdit}
-          onOpenEditor={(file) => setEditingFile(file)}
+          onOpenEditor={(file) => selectEditingFile(file)}
+          onReact={handleSendReaction}
           hasConflict={conflictActive}
         />
 
-        <section className="board-card" aria-label="GitSee five-zone visual board">
+        <section className="board-card board-card-stage" aria-label="GitSee five-zone visual board">
+          <ConflictConfetti triggerKey={confettiKey} />
+          <FloatingReactions reactions={activeReactions} />
           <div className="board-header">
             <span className="board-caption">Five-Zone Repository Board</span>
             <span
@@ -769,7 +895,9 @@ export function App() {
             animation={animation}
             slowMo={slowMo}
             arrivedFiles={arrivedFiles}
-            onSelectFile={(file) => setEditingFile(file)}
+            playerAvatar={profile.avatar}
+            playerColor={profile.color}
+            onSelectFile={(file) => selectEditingFile(file)}
           />
         </section>
 
@@ -778,7 +906,8 @@ export function App() {
             state={gitState}
             selectedFile={editingFile}
             lastEffect={lastFileEffect}
-            onSelectFile={(file) => setEditingFile(file)}
+            editingPresence={editingPresence}
+            onSelectFile={(file) => selectEditingFile(file)}
             onCreateFile={(path) => applyFileOp(createFile(gitStateRef.current, path, ''))}
             onCreateFolder={(path) => applyFileOp(createFolder(gitStateRef.current, path))}
             onUploadFile={(name, content) =>
@@ -796,7 +925,7 @@ export function App() {
                 editingFile &&
                 (editingFile === path || (isFolder && editingFile.startsWith(`${path}/`)))
               ) {
-                setEditingFile(null);
+                selectEditingFile(null);
               }
             }}
           />
@@ -806,7 +935,7 @@ export function App() {
               file={editingFile}
               content={gitState.working[editingFile] ?? ''}
               onSave={handleSaveFile}
-              onClose={() => setEditingFile(null)}
+              onClose={() => selectEditingFile(null)}
             />
           )}
         </div>

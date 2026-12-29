@@ -9,10 +9,17 @@ import {
   type FileOpEffect,
 } from '../engine/fileOps';
 
+interface FileEditorPresence {
+  playerName: string;
+  color: string;
+  avatar?: string;
+}
+
 interface FileExplorerProps {
   state: GitState;
   selectedFile: string | null;
   lastEffect: { id: number; effect: FileOpEffect } | null;
+  editingPresence?: Record<string, FileEditorPresence[]>;
   onSelectFile: (path: string) => void;
   onCreateFile: (path: string) => void;
   onCreateFolder: (path: string) => void;
@@ -42,6 +49,7 @@ export function FileExplorer({
   state,
   selectedFile,
   lastEffect,
+  editingPresence,
   onSelectFile,
   onCreateFile,
   onCreateFolder,
@@ -326,6 +334,17 @@ export function FileExplorer({
                   <span className="fx-file-dot" aria-hidden="true" />
                   <span className="fx-name">{label}</span>
                   <span className={`fx-badge ${badge.className}`}>{badge.label}</span>
+                  {(editingPresence?.[item.path] ?? []).map((editor) => (
+                    <span
+                      key={`${item.path}-${editor.playerName}`}
+                      className="fx-editing-pill"
+                      style={{ borderColor: editor.color, color: editor.color }}
+                      title={`${editor.playerName} is editing ${item.path}`}
+                    >
+                      {editor.avatar ? `${editor.avatar} ` : ''}
+                      {editor.playerName} editing
+                    </span>
+                  ))}
                   <span className="fx-size">{formatBytes(bytes)}</span>
                 </button>
                 <div className="fx-row-actions">

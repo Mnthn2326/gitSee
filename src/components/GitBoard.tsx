@@ -27,6 +27,8 @@ interface GitBoardProps {
   animation: ActiveAnimation | null;
   slowMo: boolean;
   arrivedFiles: string[];
+  playerAvatar?: string;
+  playerColor?: string;
   onSelectFile?: (file: string) => void;
 }
 
@@ -222,6 +224,8 @@ export function GitBoard({
   animation,
   slowMo,
   arrivedFiles,
+  playerAvatar,
+  playerColor,
   onSelectFile,
 }: GitBoardProps) {
   const workingStatusState = animation ? animation.fromState : displayState;
@@ -468,25 +472,42 @@ export function GitBoard({
 
         {/* Zone 3: Local Repo */}
         <g transform={`translate(${localZone.x + ZONE_W / 2}, ${ZONE_Y + 86})`}>
-          <rect x={-66} y={-14} width={132} height={24} rx={12} fill="#1d4ed8" />
+          <rect
+            x={-72}
+            y={-14}
+            width={144}
+            height={26}
+            rx={13}
+            fill={playerColor ?? '#1d4ed8'}
+            stroke="#182230"
+            strokeWidth={2}
+          />
           <text
-            x={0}
-            y={2}
+            x={playerAvatar ? 10 : 0}
+            y={3}
             textAnchor="middle"
-            fontFamily="JetBrains Mono, ui-monospace, monospace"
+            fontFamily="'Recursive Variable', ui-monospace, monospace"
             fontSize={10.5}
             fontWeight={700}
             fill="#ffffff"
           >
             HEAD → {displayState.headBranch}
           </text>
+          {playerAvatar && (
+            <g transform="translate(-57, -1)">
+              <circle cx={0} cy={0} r={10} fill="#ffffff" stroke="#182230" strokeWidth={1.6} />
+              <text x={0} y={4} textAnchor="middle" fontSize={11}>
+                {playerAvatar}
+              </text>
+            </g>
+          )}
 
           {localBranches.length > 1 && (
             <text
               x={0}
               y={26}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
+              fontFamily="'Recursive Variable', ui-monospace, monospace"
               fontSize={9.5}
               fill="#3b5f9e"
             >
@@ -498,14 +519,15 @@ export function GitBoard({
             const cy = 58 + idx * 62;
             const isHead = idx === 0;
             const nodeColor = commit.authorColor ?? (isHead ? '#3b82f6' : '#93c5fd');
-            const nodeStroke = commit.authorColor ?? '#1d4ed8';
+            const nodeStroke = '#182230';
+            const dotAvatar = commit.authorAvatar;
             return (
               <g key={commit.id}>
                 <title>
                   {commit.id} · {commit.message} — by {commit.author}
                 </title>
                 {idx > 0 && (
-                  <line x1={0} y1={cy - 44} x2={0} y2={cy - 18} stroke="#60a5fa" strokeWidth={2} />
+                  <line x1={0} y1={cy - 44} x2={0} y2={cy - 18} stroke="#60a5fa" strokeWidth={2.2} />
                 )}
                 <circle
                   cx={0}
@@ -513,19 +535,27 @@ export function GitBoard({
                   r={isHead ? 18 : 14}
                   fill={nodeColor}
                   stroke={nodeStroke}
-                  strokeWidth={isHead ? 2.4 : 1.5}
+                  strokeWidth={isHead ? 2.4 : 1.8}
                 />
                 <text
                   x={0}
                   y={cy + 3.5}
                   textAnchor="middle"
-                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fontFamily="'Recursive Variable', ui-monospace, monospace"
                   fontSize={isHead ? 8.5 : 7.5}
                   fontWeight={700}
                   fill={isHead || commit.authorColor ? '#ffffff' : '#1e3a8a'}
                 >
                   {commit.id.slice(0, 5)}
                 </text>
+                {dotAvatar && (
+                  <g transform={`translate(${isHead ? 16 : 13}, ${cy - (isHead ? 14 : 11)})`}>
+                    <circle cx={0} cy={0} r={9} fill="#ffffff" stroke="#182230" strokeWidth={1.5} />
+                    <text x={0} y={3.5} textAnchor="middle" fontSize={10}>
+                      {dotAvatar}
+                    </text>
+                  </g>
+                )}
                 <text
                   x={0}
                   y={cy + (isHead ? 31 : 27)}
@@ -646,26 +676,34 @@ export function GitBoard({
             >
               origin/{remoteBranches[0] ?? 'main'}
             </text>
-            <line x1={0} y1={-34} x2={0} y2={-18} stroke="#c23b4f" strokeWidth={2} />
+            <line x1={0} y1={-34} x2={0} y2={-18} stroke="#182230" strokeWidth={2} />
             <circle
               cx={0}
               cy={0}
               r={18}
               fill={remoteCommit.authorColor ?? '#e05b6c'}
-              stroke={remoteCommit.authorColor ?? '#b02f42'}
+              stroke="#182230"
               strokeWidth={2.5}
             />
             <text
               x={0}
               y={4}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
+              fontFamily="'Recursive Variable', ui-monospace, monospace"
               fontSize={8.5}
               fontWeight={700}
               fill="#ffffff"
             >
               {remoteCommit.id.slice(0, 5)}
             </text>
+            {remoteCommit.authorAvatar && (
+              <g transform="translate(16, -14)">
+                <circle cx={0} cy={0} r={9} fill="#ffffff" stroke="#182230" strokeWidth={1.5} />
+                <text x={0} y={3.5} textAnchor="middle" fontSize={10}>
+                  {remoteCommit.authorAvatar}
+                </text>
+              </g>
+            )}
             <text
               x={0}
               y={34}

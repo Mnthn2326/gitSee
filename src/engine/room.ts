@@ -6,9 +6,21 @@ export interface RoomPlayer {
   color: string;
   avatar?: string;
   branch: string;
+  editingFile?: string;
   lastCommand?: string;
   lastSeenAt: number;
 }
+
+export interface RoomReaction {
+  id: string;
+  playerId: string;
+  playerName: string;
+  color: string;
+  emoji: string;
+  timestamp: number;
+}
+
+export const REACTION_EMOJIS = ['🎉', '🔥', '💡', '🤯', '❤️', '🙌'] as const;
 
 export interface RoomFeedEntry {
   id: string;
@@ -26,6 +38,7 @@ export interface RoomState {
   players: Record<string, RoomPlayer>;
   remote: RemoteState;
   feed: RoomFeedEntry[];
+  reactions?: RoomReaction[];
   conflictSeen: boolean;
   resolvedAfterConflict: boolean;
 }
@@ -35,6 +48,8 @@ export type RoomMessage =
   | { type: 'LEAVE'; roomCode: string; playerId: string; timestamp?: number }
   | { type: 'REQUEST_SYNC'; roomCode: string; fromPlayerId: string }
   | { type: 'STATE_SYNC'; roomCode: string; room: RoomState }
+  | { type: 'REACTION'; roomCode: string; reaction: RoomReaction }
+  | { type: 'EDITING'; roomCode: string; playerId: string; file: string | null; timestamp: number }
   | {
       type: 'COMMAND_SYNC';
       roomCode: string;
@@ -260,6 +275,34 @@ export function applyRoomMessage(room: RoomState, message: RoomMessage): RoomSta
         conflictSeen: room.conflictSeen || Boolean(message.conflictSeen),
         resolvedAfterConflict:
           room.resolvedAfterConflict || Boolean(message.resolvedAfterConflict),
+      };
+    }
+    case 'REACTION': {
+      const existing = room.reactions ?? [];
+      if (existing.some((r) => r.id === message.reaction.id)) return room;
+      return {
+        ...room,
+        reactions: [message.reaction, ...existing].slice(0, 12),
+      };
+    }
+    case 'EDITING': {
+      const target = room.players[message.playerId];
+      if (!target) return room;
+      const updatedPlayer: RoomPlayer = {
+        ...target,
+        lastSeenAt: Math.max(target.lastSeenAt, message.timestamp),
+      };
+      if (message.file) {
+        updatedPlayer.editingFile = message.file;
+      } else {
+        delete updatedPlayer.editingFile;
+      }
+      return {
+        ...room,
+        players: {
+          ...room.players,
+          [message.playerId]: updatedPlayer,
+        },
       };
     }
     case 'REQUEST_SYNC':

@@ -391,6 +391,7 @@ export function runCommit(state: GitState, args: string[], command: string): Com
   const commitId = hashCommitId(state.headBranch, parentIds, trimmedMessage, state.staging);
   const author = state.config?.userName?.trim() || 'gitsee-host';
   const authorColor = state.config?.userColor;
+  const authorAvatar = state.config?.userAvatar;
 
   const newCommit: Commit = {
     id: commitId,
@@ -399,6 +400,7 @@ export function runCommit(state: GitState, args: string[], command: string): Com
     snapshot: { ...state.staging },
     author,
     ...(authorColor ? { authorColor } : {}),
+    ...(authorAvatar ? { authorAvatar } : {}),
   };
 
   const nextState: GitState = {
