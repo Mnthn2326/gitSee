@@ -32,6 +32,7 @@ export function createInitialState(): GitState {
     stash: [],
     remote: {
       name: 'origin',
+      url: 'https://github.com/git-crew/playground.git',
       branches: {
         main: initialCommit.id,
       },
@@ -42,6 +43,22 @@ export function createInitialState(): GitState {
           parentIds: [],
         },
       },
+      prs: [],
     },
+    config: {
+      userName: 'Crew Player',
+      userEmail: 'player@gitcrew.dev',
+    },
+    remotes: {
+      origin: 'https://github.com/git-crew/playground.git',
+    },
+    remoteTracking: {
+      'origin/main': initialCommit.id,
+    },
+    upstreams: {
+      main: 'origin/main',
+    },
+    mergeInProgress: null,
+    initialized: true,
   };
 }

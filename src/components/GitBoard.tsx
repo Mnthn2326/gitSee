@@ -109,6 +109,13 @@ const STATUS_META: Record<
     fg: '#b54708',
     border: '#f79009',
   },
+  conflicted: {
+    label: 'Conflict',
+    bg: '#fdecef',
+    fg: '#c23b4f',
+    border: '#dc5b6c',
+    dashed: true,
+  },
   ignored: {
     label: 'Ignored',
     bg: '#f4f0f7',

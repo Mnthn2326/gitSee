@@ -7,6 +7,10 @@ export function getHeadSnapshot(state: GitState): Record<string, string> {
 }
 
 export function getFileStatus(state: GitState, file: string): FileStatus {
+  if (state.mergeInProgress?.conflictedFiles.includes(file)) {
+    return 'conflicted';
+  }
+
   if (state.ignored.includes(file)) {
     return 'ignored';
   }
