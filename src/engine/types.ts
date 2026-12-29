@@ -59,6 +59,7 @@ export interface GitState {
   working: Record<string, string>;
   staging: Record<string, string>;
   ignored: string[];
+  folders?: string[];
   commits: Record<string, Commit>;
   branches: Record<string, string>;
   headBranch: string;

@@ -2,10 +2,22 @@ import { MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExplanationBanner } from './components/ExplanationBanner';
 import { FileEditor } from './components/FileEditor';
+import { FileExplorer } from './components/FileExplorer';
 import { GitBoard, type ActiveAnimation } from './components/GitBoard';
 import { RoomBar } from './components/RoomBar';
 import { TerminalInput } from './components/TerminalInput';
 import { createInitialState, runCommand, type EngineEvent, type GitState } from './engine';
+import {
+  createFile,
+  createFolder,
+  deletePath,
+  duplicateFile,
+  renamePath,
+  saveFileContent,
+  uploadTextFile,
+  type FileOpEffect,
+  type FileOpResult,
+} from './engine/fileOps';
 import { applyChaosTeammateEdit, getQuestProgress } from './engine/quests';
 import {
   applyRoomMessage,
@@ -67,6 +79,9 @@ export function App() {
   const [animation, setAnimation] = useState<ActiveAnimation | null>(null);
   const [arrivedFiles, setArrivedFiles] = useState<string[]>([]);
   const [editingFile, setEditingFile] = useState<string | null>(null);
+  const [lastFileEffect, setLastFileEffect] = useState<{ id: number; effect: FileOpEffect } | null>(
+    null,
+  );
   const [localConflictSeen, setLocalConflictSeen] = useState(false);
   const [localResolvedAfterConflict, setLocalResolvedAfterConflict] = useState(false);
 
@@ -380,24 +395,43 @@ export function App() {
     }
   }
 
-  function handleSaveFile(file: string, nextContent: string) {
-    setGitState((prev) => {
-      const next: GitState = {
-        ...prev,
-        working: {
-          ...prev.working,
-          [file]: nextContent,
-        },
-      };
-      gitStateRef.current = next;
-      return next;
-    });
-    setEditingFile(null);
+  const fileEffectIdRef = useRef(0);
+
+  function applyFileOp(result: FileOpResult) {
+    if (!result.ok) {
+      setBanner({
+        tone: 'error',
+        command: null,
+        explanation: result.error.message,
+        hint: result.error.hint,
+      });
+      return;
+    }
+
+    // Edits in Working Folder stay private to this player until they commit and push.
+    setGitState(result.newState);
+    gitStateRef.current = result.newState;
+    fileEffectIdRef.current += 1;
+    const effectId = fileEffectIdRef.current;
+    setLastFileEffect({ id: effectId, effect: result.effect });
+    window.setTimeout(() => {
+      setLastFileEffect((cur) => (cur?.id === effectId ? null : cur));
+    }, 1500);
+
+    if (result.selectedFile !== undefined) {
+      setEditingFile(result.selectedFile);
+    }
+
     setBanner({
       tone: 'success',
-      command: `edit ${file}`,
-      explanation: `Saved edits to ${file} in your Working Folder. Stage it with \`git add ${file}\`!`,
+      command: result.commandHint,
+      explanation: result.explanation,
+      hint: `Terminal equivalent: \`${result.commandHint}\` (private to your Working Folder until commit & push).`,
     });
+  }
+
+  function handleSaveFile(file: string, nextContent: string) {
+    applyFileOp(saveFileContent(gitStateRef.current, file, nextContent));
   }
 
   function handleChaosEdit() {
@@ -449,6 +483,7 @@ export function App() {
     setArrivedFiles([]);
     setLastReplay(null);
     setEditingFile(null);
+    setLastFileEffect(null);
     setLocalConflictSeen(false);
     setLocalResolvedAfterConflict(false);
     setBanner(DEFAULT_BANNER);
@@ -526,15 +561,6 @@ export function App() {
           hasConflict={conflictActive}
         />
 
-        {editingFile && (
-          <FileEditor
-            file={editingFile}
-            content={gitState.working[editingFile] ?? ''}
-            onSave={handleSaveFile}
-            onClose={() => setEditingFile(null)}
-          />
-        )}
-
         <section className="board-card" aria-label="GitSee five-zone visual board">
           <div className="board-header">
             <span className="board-caption">Five-Zone Repository Board</span>
@@ -556,8 +582,47 @@ export function App() {
             animation={animation}
             slowMo={slowMo}
             arrivedFiles={arrivedFiles}
+            onSelectFile={(file) => setEditingFile(file)}
           />
         </section>
+
+        <div className={`workspace-grid ${editingFile ? 'has-editor' : ''}`}>
+          <FileExplorer
+            state={gitState}
+            selectedFile={editingFile}
+            lastEffect={lastFileEffect}
+            onSelectFile={(file) => setEditingFile(file)}
+            onCreateFile={(path) => applyFileOp(createFile(gitStateRef.current, path, ''))}
+            onCreateFolder={(path) => applyFileOp(createFolder(gitStateRef.current, path))}
+            onUploadFile={(name, content) =>
+              applyFileOp(uploadTextFile(gitStateRef.current, name, content))
+            }
+            onRename={(oldPath, newPath, isFolder) =>
+              applyFileOp(renamePath(gitStateRef.current, oldPath, newPath, isFolder))
+            }
+            onDuplicate={(path) => applyFileOp(duplicateFile(gitStateRef.current, path))}
+            onDelete={(path, isFolder) => {
+              const res = deletePath(gitStateRef.current, path, isFolder);
+              applyFileOp(res);
+              if (
+                res.ok &&
+                editingFile &&
+                (editingFile === path || (isFolder && editingFile.startsWith(`${path}/`)))
+              ) {
+                setEditingFile(null);
+              }
+            }}
+          />
+
+          {editingFile && Object.prototype.hasOwnProperty.call(gitState.working, editingFile) && (
+            <FileEditor
+              file={editingFile}
+              content={gitState.working[editingFile] ?? ''}
+              onSave={handleSaveFile}
+              onClose={() => setEditingFile(null)}
+            />
+          )}
+        </div>
 
         <ExplanationBanner
           tone={banner.tone}

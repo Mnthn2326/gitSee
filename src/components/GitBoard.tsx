@@ -27,6 +27,7 @@ interface GitBoardProps {
   animation: ActiveAnimation | null;
   slowMo: boolean;
   arrivedFiles: string[];
+  onSelectFile?: (file: string) => void;
 }
 
 const STATUS_META: Record<
@@ -80,6 +81,11 @@ const STATUS_META: Record<
   },
 };
 
+function truncateCardName(name: string, maxLen = 16): string {
+  if (name.length <= maxLen) return name;
+  return `…${name.slice(-(maxLen - 1))}`;
+}
+
 function FileCardSvg({
   x,
   y,
@@ -90,6 +96,7 @@ function FileCardSvg({
   stroke,
   dashed,
   highlight,
+  onClick,
 }: {
   x: number;
   y: number;
@@ -100,9 +107,28 @@ function FileCardSvg({
   stroke: string;
   dashed?: boolean;
   highlight?: 'copy' | 'ignored' | 'staged' | null;
+  onClick?: () => void;
 }) {
   return (
-    <g transform={`translate(${x}, ${y})`}>
+    <g
+      transform={`translate(${x}, ${y})`}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `Edit ${name}` : undefined}
+      style={onClick ? { cursor: 'pointer' } : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+    >
+      <title>{name}</title>
       <rect
         width={CARD_W}
         height={CARD_H}
@@ -125,11 +151,11 @@ function FileCardSvg({
         x={35}
         y={24}
         fontFamily="JetBrains Mono, ui-monospace, monospace"
-        fontSize={12.5}
+        fontSize={12}
         fontWeight={700}
         fill="#182230"
       >
-        {name}
+        {truncateCardName(name)}
       </text>
       <rect x={35} y={30} width={badgeText.length * 5.6 + 14} height={14} rx={7} fill={badgeBg} />
       <text
@@ -185,7 +211,13 @@ function getRecentCommits(
   return result;
 }
 
-export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitBoardProps) {
+export function GitBoard({
+  displayState,
+  animation,
+  slowMo,
+  arrivedFiles,
+  onSelectFile,
+}: GitBoardProps) {
   const workingStatusState = animation ? animation.fromState : displayState;
   const workingFiles = Object.keys(workingStatusState.working).sort();
   const baseStagingFiles = animation
@@ -331,7 +363,7 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
         ))}
 
         {/* Zone 1: Working Folder files */}
-        {workingFiles.map((file, idx) => {
+        {workingFiles.slice(0, 4).map((file, idx) => {
           const status = getFileStatus(workingStatusState, file);
           const meta = STATUS_META[status];
           const isIgnoredHit = ignoredFiles.has(file);
@@ -366,10 +398,24 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
                 stroke={meta.border}
                 dashed={meta.dashed}
                 highlight={isIgnoredHit ? 'ignored' : isCopySource ? 'copy' : null}
+                onClick={onSelectFile ? () => onSelectFile(file) : undefined}
               />
             </motion.g>
           );
         })}
+        {workingFiles.length > 4 && (
+          <text
+            x={workingZone.x + ZONE_W / 2}
+            y={ZONE_Y + ZONE_H - 12}
+            textAnchor="middle"
+            fontFamily="JetBrains Mono, ui-monospace, monospace"
+            fontSize={10}
+            fontWeight={600}
+            fill="#8b5709"
+          >
+            +{workingFiles.length - 4} more in explorer ↓
+          </text>
+        )}
 
         {/* Zone 2: Staging Area files */}
         {visibleStagingFiles.length === 0 ? (

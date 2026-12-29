@@ -7,8 +7,8 @@ export const MAX_COMMIT_MESSAGE_LENGTH = 120;
 export const MAX_BRANCH_NAME_LENGTH = 48;
 export const MAX_SUMMARY_LENGTH = 140;
 export const MAX_COMMAND_LENGTH = 200;
-export const MAX_FILE_COUNT = 64;
-export const MAX_FILE_BYTES = 16_384;
+export const MAX_FILE_COUNT = 50;
+export const MAX_FILE_BYTES = 100 * 1024;
 export const MAX_COMMITS_PER_REMOTE = 200;
 
 const CONTROL_AND_BIDI_PATTERN = /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
