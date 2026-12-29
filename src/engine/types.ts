@@ -15,6 +15,7 @@ export interface Commit {
   parentIds: string[];
   snapshot: Record<string, string>;
   author: string;
+  authorColor?: string;
 }
 
 export interface StashEntry {
@@ -46,6 +47,7 @@ export interface RemoteState {
 export interface GitConfig {
   userName: string;
   userEmail: string;
+  userColor?: string;
 }
 
 export interface MergeState {

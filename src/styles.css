@@ -25,6 +25,40 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+:root[data-theme='mint'] {
+  --bg: #eef7f4;
+  --bg-dot: #c7dfd6;
+  --surface: #ffffff;
+  --ink: #142823;
+  --ink-muted: #43645b;
+  --border: #c1dad1;
+}
+
+:root[data-theme='twilight'] {
+  color-scheme: dark;
+  --bg: #121826;
+  --bg-dot: #232d42;
+  --surface: #1c2436;
+  --ink: #eef2fb;
+  --ink-muted: #a4b1c7;
+  --border: #313d57;
+  --accent-soft: #1e2d4f;
+  --green-soft: #143629;
+  --amber-soft: #3a2a12;
+  --rose-soft: #3b1c26;
+  --violet-soft: #2a1f47;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.36);
+}
+
+:root[data-font='rounded'] {
+  --font-sans: 'Nunito', 'Quicksand', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+}
+
+:root[data-font='mono'] {
+  --font-sans: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 *,
 *::before,
 *::after {
@@ -823,6 +857,301 @@ body {
   min-width: 0;
   background: transparent;
   outline: none;
+}
+
+/* Top-right round avatar & profile panel */
+.profile-menu-wrap {
+  position: relative;
+}
+
+.avatar-trigger {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(24, 34, 48, 0.2);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  position: relative;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.avatar-trigger:hover {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 4px 12px rgba(24, 34, 48, 0.24);
+}
+
+.avatar-emoji {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.avatar-room-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 2px solid #ffffff;
+}
+
+.profile-panel {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.2);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-avatar-lg {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+}
+
+.profile-head-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-sub {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.xp-bar {
+  margin-top: 4px;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+
+.xp-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.profile-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+
+.profile-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.profile-input {
+  width: 100%;
+  background: var(--bg);
+}
+
+.profile-save-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-privacy-note {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.emoji-opt {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  font-size: 17px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.emoji-opt.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: scale(1.06);
+}
+
+.color-opt {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  cursor: pointer;
+}
+
+.color-opt.is-selected {
+  border-color: var(--ink);
+  transform: scale(1.12);
+}
+
+.badge-grid,
+.cmd-pill-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.badge-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  color: var(--ink-muted);
+  opacity: 0.65;
+}
+
+.badge-chip.is-earned {
+  opacity: 1;
+  border-style: solid;
+  border-color: #a9dfbf;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.cmd-learned-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.seg-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.seg-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.seg-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.profile-footer {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Twilight theme readable surfaces for existing rows */
+:root[data-theme='twilight'] .fx-row,
+:root[data-theme='twilight'] .quest-step,
+:root[data-theme='twilight'] .feed-pill,
+:root[data-theme='twilight'] .player-pill,
+:root[data-theme='twilight'] .mini-input,
+:root[data-theme='twilight'] .editor-surface,
+:root[data-theme='twilight'] .speed-badge {
+  background: #253046;
+  border-color: #364561;
+  color: var(--ink);
+}
+
+:root[data-theme='twilight'] .editor-gutter {
+  background: #1b2335;
+  border-right-color: #313d57;
+}
+
+:root[data-theme='twilight'] .fx-row-folder {
+  background: #202a3d;
+}
+
+:root[data-theme='twilight'] .banner-cmd {
+  background: rgba(15, 23, 42, 0.55);
+  color: var(--ink);
 }
 
 .banner {

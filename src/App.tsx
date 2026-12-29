@@ -4,9 +4,19 @@ import { ExplanationBanner } from './components/ExplanationBanner';
 import { FileEditor } from './components/FileEditor';
 import { FileExplorer } from './components/FileExplorer';
 import { GitBoard, type ActiveAnimation } from './components/GitBoard';
+import { ProfileMenu } from './components/ProfileMenu';
 import { RoomBar } from './components/RoomBar';
 import { TerminalInput } from './components/TerminalInput';
 import { createInitialState, runCommand, type EngineEvent, type GitState } from './engine';
+import {
+  DEFAULT_FAKE_EMAIL,
+  computePlayerProgress,
+  extractCommandName,
+  makeFakeEmail,
+  sanitizeEmailInput,
+  type ProfileSettings,
+} from './engine/profile';
+import { playSoundCue } from './utils/sound';
 import {
   createFile,
   createFolder,
@@ -86,7 +96,19 @@ export function App() {
   const [localResolvedAfterConflict, setLocalResolvedAfterConflict] = useState(false);
 
   const [selfId] = useState<string>(makeSelfId);
-  const [selfName, setSelfName] = useState<string>('Asha');
+  const [profile, setProfile] = useState<ProfileSettings>({
+    name: 'Asha',
+    email: DEFAULT_FAKE_EMAIL,
+    avatar: '🦊',
+    color: pickPlayerColor('Asha'),
+    theme: 'parchment',
+    font: 'sans',
+    sound: true,
+    reducedMotion: 'system',
+  });
+  const [commandsLearned, setCommandsLearned] = useState<string[]>([]);
+  const [totalSuccessfulCommands, setTotalSuccessfulCommands] = useState(0);
+  const [fileActionsCount, setFileActionsCount] = useState(0);
   const [room, setRoom] = useState<RoomState | null>(null);
 
   const [lastReplay, setLastReplay] = useState<{
@@ -102,7 +124,7 @@ export function App() {
   const transportRef = useRef<RoomTransport | null>(null);
   const roomRef = useRef<RoomState | null>(null);
   const gitStateRef = useRef<GitState>(gitState);
-  const selfNameRef = useRef<string>(selfName);
+  const profileRef = useRef<ProfileSettings>(profile);
 
   useEffect(() => {
     roomRef.current = room;
@@ -113,8 +135,12 @@ export function App() {
   }, [gitState]);
 
   useEffect(() => {
-    selfNameRef.current = selfName;
-  }, [selfName]);
+    profileRef.current = profile;
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = profile.theme;
+      document.documentElement.dataset.font = profile.font;
+    }
+  }, [profile]);
 
   function clearTimers() {
     for (const id of timersRef.current) {
@@ -166,14 +192,20 @@ export function App() {
       transportRef.current?.close();
 
       const now = Date.now();
+      const currentProfile = profileRef.current;
       const player: RoomPlayer = {
         id: selfId,
         name: safeName,
-        color: pickPlayerColor(safeName),
+        color: currentProfile.color || pickPlayerColor(safeName),
+        avatar: currentProfile.avatar,
         branch: gitStateRef.current.headBranch,
         lastSeenAt: now,
       };
-      setSelfName(player.name);
+      setProfile((prev) => ({
+        ...prev,
+        name: safeName,
+        email: prev.email === DEFAULT_FAKE_EMAIL ? makeFakeEmail(safeName) : prev.email,
+      }));
 
       const initialRoom = createRoomState(normalized, gitStateRef.current.remote, player);
       roomRef.current = initialRoom;
@@ -237,10 +269,13 @@ export function App() {
     if (!activeRoom || !transport) return;
 
     const now = Date.now();
+    const currentProfile = profileRef.current;
+    // Never include profile.email in RoomPlayer or RoomMessage payloads.
     const player: RoomPlayer = {
       id: selfId,
-      name: selfNameRef.current,
-      color: pickPlayerColor(selfNameRef.current),
+      name: currentProfile.name,
+      color: currentProfile.color,
+      avatar: currentProfile.avatar,
       branch: params.nextState.headBranch,
       lastCommand: params.command,
       lastSeenAt: now,
@@ -364,19 +399,30 @@ export function App() {
       });
       playEvents(prevState, result.newState, result.events, slowMo);
 
+      const cmdName = extractCommandName(result.command);
+      if (cmdName) {
+        setCommandsLearned((prev) => (prev.includes(cmdName) ? prev : [...prev, cmdName]));
+      }
+      setTotalSuccessfulCommands((prev) => prev + 1);
+      playSoundCue(
+        conflictEvent ? 'error' : cmdName === 'git commit' ? 'commit' : cmdName === 'git config' ? 'config' : 'success',
+        profileRef.current.sound,
+      );
+
       broadcastUpdate({
         nextState: result.newState,
         command: result.command,
         summary: conflictEvent
-          ? `${selfNameRef.current} hit a merge conflict!`
+          ? `${profileRef.current.name} hit a merge conflict!`
           : resolvedNow
-            ? `${selfNameRef.current} resolved & pushed ${result.newState.headBranch}!`
-            : `${selfNameRef.current} ran ${result.command}`,
+            ? `${profileRef.current.name} resolved & pushed ${result.newState.headBranch}!`
+            : `${profileRef.current.name} ran ${result.command}`,
         kind: conflictEvent ? 'conflict' : resolvedNow ? 'quest' : 'command',
         conflictSeen: Boolean(conflictEvent),
         resolvedAfterConflict: resolvedNow,
       });
     } else {
+      playSoundCue('error', profileRef.current.sound);
       setBanner({
         tone: 'error',
         command: result.command || null,
@@ -389,7 +435,7 @@ export function App() {
       broadcastUpdate({
         nextState: prevState,
         command: result.command,
-        summary: `${selfNameRef.current} blocked on ${result.command}`,
+        summary: `${profileRef.current.name} blocked on ${result.command}`,
         kind: 'error',
       });
     }
@@ -422,12 +468,119 @@ export function App() {
       setEditingFile(result.selectedFile);
     }
 
+    setFileActionsCount((prev) => prev + 1);
+    playSoundCue('success', profileRef.current.sound);
+
     setBanner({
       tone: 'success',
       command: result.commandHint,
       explanation: result.explanation,
       hint: `Terminal equivalent: \`${result.commandHint}\` (private to your Working Folder until commit & push).`,
     });
+  }
+
+  function handleSaveIdentity(rawName: string, rawEmail: string) {
+    const safeName = sanitizePlayerName(rawName, profileRef.current.name);
+    const safeEmail = sanitizeEmailInput(rawEmail) || makeFakeEmail(safeName);
+    const currentColor = profileRef.current.color;
+
+    const prevState = gitStateRef.current;
+    const nameCmd = `git config user.name "${safeName}"`;
+    const emailCmd = `git config user.email "${safeEmail}"`;
+
+    const nameRes = runCommand(prevState, nameCmd);
+    const emailRes = runCommand(nameRes.newState, emailCmd);
+
+    const nextState: GitState = {
+      ...emailRes.newState,
+      config: {
+        userName: safeName,
+        userEmail: safeEmail,
+        userColor: currentColor,
+      },
+    };
+
+    setProfile((prev) => ({ ...prev, name: safeName, email: safeEmail }));
+    profileRef.current = { ...profileRef.current, name: safeName, email: safeEmail };
+    setGitState(nextState);
+    gitStateRef.current = nextState;
+
+    const configEvents = [...nameRes.events, ...emailRes.events].filter((e) => e.type !== 'ERROR');
+    setCommandsLearned((prev) => (prev.includes('git config') ? prev : [...prev, 'git config']));
+    setTotalSuccessfulCommands((prev) => prev + 1);
+    playSoundCue('config', profileRef.current.sound);
+    playEvents(prevState, nextState, configEvents, slowMo);
+
+    setBanner({
+      tone: 'success',
+      command: nameCmd,
+      explanation: `Saved git identity for "${safeName}" via simulated \`git config\`. New commits will show your name and colour!`,
+      hint: `Also ran \`git config user.email "${safeEmail}"\` privately (emails are never shown to other players).`,
+    });
+
+    if (roomRef.current && transportRef.current) {
+      const updatedPlayer: RoomPlayer = {
+        id: selfId,
+        name: safeName,
+        color: currentColor,
+        avatar: profileRef.current.avatar,
+        branch: nextState.headBranch,
+        lastCommand: 'git config',
+        lastSeenAt: Date.now(),
+      };
+      const syncMsg = {
+        type: 'JOIN' as const,
+        roomCode: roomRef.current.code,
+        player: updatedPlayer,
+      };
+      const updatedRoom = applyRoomMessage(roomRef.current, syncMsg);
+      roomRef.current = updatedRoom;
+      setRoom(updatedRoom);
+      transportRef.current.send(syncMsg);
+    }
+  }
+
+  function handleUpdatePreferences(patch: Partial<Omit<ProfileSettings, 'name' | 'email'>>) {
+    setProfile((prev) => {
+      const next = { ...prev, ...patch };
+      profileRef.current = next;
+      return next;
+    });
+
+    if (patch.color) {
+      setGitState((prev) => {
+        const next: GitState = {
+          ...prev,
+          config: {
+            userName: prev.config?.userName || profileRef.current.name,
+            userEmail: prev.config?.userEmail || profileRef.current.email,
+            userColor: patch.color,
+          },
+        };
+        gitStateRef.current = next;
+        return next;
+      });
+    }
+
+    if ((patch.color || patch.avatar) && roomRef.current && transportRef.current) {
+      const updatedPlayer: RoomPlayer = {
+        id: selfId,
+        name: profileRef.current.name,
+        color: patch.color ?? profileRef.current.color,
+        avatar: patch.avatar ?? profileRef.current.avatar,
+        branch: gitStateRef.current.headBranch,
+        lastSeenAt: Date.now(),
+      };
+      const syncMsg = {
+        type: 'JOIN' as const,
+        roomCode: roomRef.current.code,
+        player: updatedPlayer,
+      };
+      const updatedRoom = applyRoomMessage(roomRef.current, syncMsg);
+      roomRef.current = updatedRoom;
+      setRoom(updatedRoom);
+      transportRef.current.send(syncMsg);
+    }
   }
 
   function handleSaveFile(file: string, nextContent: string) {
@@ -504,8 +657,33 @@ export function App() {
     [gitState, room, localConflictSeen, localResolvedAfterConflict],
   );
 
+  const progress = useMemo(
+    () =>
+      computePlayerProgress({
+        commandsLearned,
+        totalSuccessfulCommands,
+        fileActionsCount,
+        conflictResolved: localResolvedAfterConflict || Boolean(room?.resolvedAfterConflict),
+        joinedRoom: Boolean(room),
+      }),
+    [
+      commandsLearned,
+      totalSuccessfulCommands,
+      fileActionsCount,
+      localResolvedAfterConflict,
+      room,
+    ],
+  );
+
+  const motionMode =
+    profile.reducedMotion === 'on'
+      ? 'always'
+      : profile.reducedMotion === 'off'
+        ? 'never'
+        : 'user';
+
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={motionMode}>
       <main className="app-shell">
         <header className="topbar">
           <div className="brand">
@@ -547,6 +725,15 @@ export function App() {
             >
               Reset
             </button>
+            <ProfileMenu
+              profile={profile}
+              progress={progress}
+              commandsLearned={commandsLearned}
+              roomCode={room?.code ?? null}
+              onSaveIdentity={handleSaveIdentity}
+              onUpdatePreferences={handleUpdatePreferences}
+              onLeaveRoom={leaveRoom}
+            />
           </div>
         </header>
 

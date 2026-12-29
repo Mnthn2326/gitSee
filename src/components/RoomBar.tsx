@@ -84,7 +84,11 @@ export function RoomBar({
                   style={{ borderColor: p.color }}
                   title={p.lastCommand ? `Last: ${p.lastCommand}` : 'Ready'}
                 >
-                  <span className="player-dot" style={{ backgroundColor: p.color }} />
+                  {p.avatar ? (
+                    <span aria-hidden="true">{p.avatar}</span>
+                  ) : (
+                    <span className="player-dot" style={{ backgroundColor: p.color }} />
+                  )}
                   {p.name}
                   <span className="player-branch">({p.branch})</span>
                 </span>

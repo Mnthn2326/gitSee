@@ -77,10 +77,16 @@ function validatePlayer(raw: unknown): RoomPlayer | null {
       ? sanitizeDisplayText(raw.lastCommand, MAX_COMMAND_LENGTH)
       : undefined;
 
+  const avatar =
+    typeof raw.avatar === 'string' && raw.avatar.length > 0 && raw.avatar.length <= 8
+      ? stripUnsafeChars(raw.avatar)
+      : undefined;
+
   return {
     id: stripUnsafeChars(raw.id),
     name,
     color: raw.color,
+    ...(avatar ? { avatar } : {}),
     branch: raw.branch,
     lastCommand,
     lastSeenAt: raw.lastSeenAt,
@@ -115,12 +121,18 @@ function validateCommit(raw: unknown): Commit | null {
   const snapshot = validateSnapshot(raw.snapshot);
   if (!snapshot) return null;
 
+  const authorColor =
+    typeof raw.authorColor === 'string' && HEX_COLOR_PATTERN.test(raw.authorColor)
+      ? raw.authorColor
+      : undefined;
+
   return {
     id: stripUnsafeChars(raw.id),
     message: sanitizeCommitMessage(raw.message) || '(no message)',
     parentIds,
     snapshot,
     author: sanitizePlayerName(raw.author, 'unknown'),
+    ...(authorColor ? { authorColor } : {}),
   };
 }
 

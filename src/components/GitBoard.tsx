@@ -489,8 +489,13 @@ export function GitBoard({
           {recentLocalCommits.map((commit, idx) => {
             const cy = 58 + idx * 62;
             const isHead = idx === 0;
+            const nodeColor = commit.authorColor ?? (isHead ? '#3b82f6' : '#93c5fd');
+            const nodeStroke = commit.authorColor ?? '#1d4ed8';
             return (
               <g key={commit.id}>
+                <title>
+                  {commit.id} · {commit.message} — by {commit.author}
+                </title>
                 {idx > 0 && (
                   <line x1={0} y1={cy - 44} x2={0} y2={cy - 18} stroke="#60a5fa" strokeWidth={2} />
                 )}
@@ -498,8 +503,8 @@ export function GitBoard({
                   cx={0}
                   cy={cy}
                   r={isHead ? 18 : 14}
-                  fill={isHead ? '#3b82f6' : '#93c5fd'}
-                  stroke="#1d4ed8"
+                  fill={nodeColor}
+                  stroke={nodeStroke}
                   strokeWidth={isHead ? 2.4 : 1.5}
                 />
                 <text
@@ -509,7 +514,7 @@ export function GitBoard({
                   fontFamily="JetBrains Mono, ui-monospace, monospace"
                   fontSize={isHead ? 8.5 : 7.5}
                   fontWeight={700}
-                  fill={isHead ? '#ffffff' : '#1e3a8a'}
+                  fill={isHead || commit.authorColor ? '#ffffff' : '#1e3a8a'}
                 >
                   {commit.id.slice(0, 5)}
                 </text>
@@ -528,6 +533,19 @@ export function GitBoard({
                 >
                   {commit.message.length > 20 ? `${commit.message.slice(0, 19)}…` : commit.message}
                 </text>
+                {isHead && (
+                  <text
+                    x={0}
+                    y={cy + 43}
+                    textAnchor="middle"
+                    fontFamily="Inter, system-ui, sans-serif"
+                    fontSize={9}
+                    fontWeight={600}
+                    fill={commit.authorColor ?? '#3b5f9e'}
+                  >
+                    by {commit.author}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -621,7 +639,14 @@ export function GitBoard({
               origin/{remoteBranches[0] ?? 'main'}
             </text>
             <line x1={0} y1={-34} x2={0} y2={-18} stroke="#c23b4f" strokeWidth={2} />
-            <circle cx={0} cy={0} r={18} fill="#e05b6c" stroke="#b02f42" strokeWidth={2.5} />
+            <circle
+              cx={0}
+              cy={0}
+              r={18}
+              fill={remoteCommit.authorColor ?? '#e05b6c'}
+              stroke={remoteCommit.authorColor ?? '#b02f42'}
+              strokeWidth={2.5}
+            />
             <text
               x={0}
               y={4}
@@ -648,7 +673,18 @@ export function GitBoard({
             </text>
             <text
               x={0}
-              y={52}
+              y={50}
+              textAnchor="middle"
+              fontFamily="Inter, system-ui, sans-serif"
+              fontSize={9.5}
+              fontWeight={600}
+              fill={remoteCommit.authorColor ?? '#a85160'}
+            >
+              by {remoteCommit.author}
+            </text>
+            <text
+              x={0}
+              y={65}
               textAnchor="middle"
               fontFamily="JetBrains Mono, ui-monospace, monospace"
               fontSize={9.5}
@@ -658,7 +694,7 @@ export function GitBoard({
             </text>
 
             {latestPr && (
-              <g transform="translate(-76, 74)">
+              <g transform="translate(-76, 82)">
                 <rect
                   width={152}
                   height={44}

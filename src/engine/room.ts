@@ -4,6 +4,7 @@ export interface RoomPlayer {
   id: string;
   name: string;
   color: string;
+  avatar?: string;
   branch: string;
   lastCommand?: string;
   lastSeenAt: number;
