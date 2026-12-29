@@ -11,7 +11,7 @@ export const PLAYER_COLOR_CHOICES = [
 ] as const;
 
 export type ThemeChoice = 'parchment' | 'mint' | 'twilight';
-export type FontChoice = 'sans' | 'rounded' | 'mono';
+export type FontChoice = 'dyslexic' | 'sans' | 'rounded' | 'mono';
 export type ReducedMotionChoice = 'system' | 'on' | 'off';
 
 export interface ProfileSettings {

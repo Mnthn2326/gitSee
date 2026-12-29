@@ -102,7 +102,7 @@ export function App() {
     avatar: '🦊',
     color: pickPlayerColor('Asha'),
     theme: 'parchment',
-    font: 'sans',
+    font: 'dyslexic',
     sound: true,
     reducedMotion: 'system',
   });

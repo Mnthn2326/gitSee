@@ -1,62 +1,83 @@
 :root {
   color-scheme: light;
-  --bg: #f6f3ec;
-  --bg-dot: #dfd9cb;
+  --bg: #fdf6e7;
+  --bg-dot: #d9ccb4;
   --surface: #ffffff;
   --ink: #182230;
-  --ink-muted: #526071;
-  --border: #d8d1c2;
+  --ink-muted: #4b5563;
+  --ink-outline: #182230;
+  --border: #182230;
   --accent: #2563eb;
-  --accent-soft: #eaf1ff;
-  --green: #1f8a5b;
-  --green-soft: #e6f7ee;
-  --amber: #b4690e;
-  --amber-soft: #fef5e3;
-  --rose: #c23b4f;
-  --rose-soft: #fdecef;
-  --violet: #6d47d9;
-  --violet-soft: #f2edfe;
-  --terminal-bg: #17202e;
-  --terminal-ink: #eef3fb;
-  --terminal-muted: #8ea0b8;
-  --shadow-sm: 0 2px 6px rgba(24, 34, 48, 0.06);
-  --shadow-md: 0 10px 30px rgba(24, 34, 48, 0.09);
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --accent-soft: #e0ecff;
+  --green: #0f8a52;
+  --green-soft: #d7f9e7;
+  --amber: #b45309;
+  --amber-soft: #ffefc2;
+  --rose: #d11f4d;
+  --rose-soft: #ffe0e8;
+  --violet: #6d28d9;
+  --violet-soft: #ede5ff;
+  --terminal-bg: #161d2f;
+  --terminal-ink: #f4f7ff;
+  --terminal-muted: #98a9c4;
+  --sticker-shadow-sm: 2px 2px 0 var(--ink-outline);
+  --sticker-shadow-md: 4px 4px 0 var(--ink-outline);
+  --sticker-shadow-lg: 6px 6px 0 var(--ink-outline);
+  --shadow-sm: var(--sticker-shadow-sm);
+  --shadow-md: var(--sticker-shadow-md);
+  --font-display: 'Shantell Sans', system-ui, sans-serif;
+  --font-sans: 'OpenDyslexic', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Recursive Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 :root[data-theme='mint'] {
-  --bg: #eef7f4;
-  --bg-dot: #c7dfd6;
+  --bg: #e7f8f1;
+  --bg-dot: #9fd8c3;
   --surface: #ffffff;
-  --ink: #142823;
-  --ink-muted: #43645b;
-  --border: #c1dad1;
+  --ink: #112a24;
+  --ink-muted: #355c52;
+  --ink-outline: #112a24;
+  --border: #112a24;
 }
 
 :root[data-theme='twilight'] {
   color-scheme: dark;
-  --bg: #121826;
-  --bg-dot: #232d42;
-  --surface: #1c2436;
-  --ink: #eef2fb;
-  --ink-muted: #a4b1c7;
-  --border: #313d57;
-  --accent-soft: #1e2d4f;
-  --green-soft: #143629;
-  --amber-soft: #3a2a12;
-  --rose-soft: #3b1c26;
-  --violet-soft: #2a1f47;
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --bg: #12182b;
+  --bg-dot: #2b3859;
+  --surface: #1e2742;
+  --ink: #f5f7ff;
+  --ink-muted: #b4c0d9;
+  --ink-outline: #8da2ff;
+  --border: #8da2ff;
+  --accent: #60a5fa;
+  --accent-soft: #1f335c;
+  --green: #34d399;
+  --green-soft: #123c2f;
+  --amber: #fbbf24;
+  --amber-soft: #3f2e10;
+  --rose: #fb7185;
+  --rose-soft: #431c2a;
+  --violet: #a78bfa;
+  --violet-soft: #2e2057;
+  --sticker-shadow-sm: 2px 2px 0 rgba(9, 13, 24, 0.9);
+  --sticker-shadow-md: 4px 4px 0 rgba(9, 13, 24, 0.95);
+  --sticker-shadow-lg: 6px 6px 0 rgba(9, 13, 24, 0.95);
+}
+
+:root[data-font='dyslexic'] {
+  --font-sans: 'OpenDyslexic', system-ui, -apple-system, sans-serif;
+}
+
+:root[data-font='sans'] {
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 :root[data-font='rounded'] {
-  --font-sans: 'Nunito', 'Quicksand', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  --font-sans: 'Shantell Sans', ui-rounded, system-ui, sans-serif;
 }
 
 :root[data-font='mono'] {
-  --font-sans: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: 'Recursive Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 *,
@@ -70,12 +91,47 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  overflow-x: hidden;
   background-color: var(--bg);
-  background-image: radial-gradient(var(--bg-dot) 1.1px, transparent 1.1px);
-  background-size: 20px 20px;
+  background-image: radial-gradient(var(--bg-dot) 1.6px, transparent 1.6px);
+  background-size: 22px 22px;
   color: var(--ink);
   font-family: var(--font-sans);
+  font-size: 14.5px;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.board-caption,
+.quest-title-row strong,
+.fx-title-group strong,
+.editor-title-row strong,
+.banner-label,
+.room-label,
+.profile-label {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+code,
+pre,
+.terminal-input,
+.terminal-prompt,
+.chip,
+.banner-cmd,
+.inline-code,
+.editor-textarea,
+.editor-gutter,
+.mini-input,
+.room-code-badge,
+.fx-name,
+.fx-size,
+.fx-meta,
+.cmd-learned-pill {
+  font-family: var(--font-mono);
+  font-variation-settings: 'MONO' 1, 'CASL' 1;
 }
 
 .app-shell {
@@ -1152,6 +1208,141 @@ body {
 :root[data-theme='twilight'] .banner-cmd {
   background: rgba(15, 23, 42, 0.55);
   color: var(--ink);
+}
+
+/* Sticker-book thick outlines & bouncy lifts */
+.brand-mark,
+.btn,
+.board-card,
+.room-panel,
+.fx-card,
+.editor-card,
+.banner,
+.terminal-card,
+.avatar-trigger,
+.profile-panel {
+  border: 2.5px solid var(--ink-outline);
+}
+
+.board-card,
+.terminal-card,
+.profile-panel {
+  box-shadow: var(--sticker-shadow-lg);
+}
+
+.room-panel,
+.fx-card,
+.editor-card,
+.banner {
+  box-shadow: var(--sticker-shadow-md);
+}
+
+.btn {
+  border-radius: 12px;
+  box-shadow: var(--sticker-shadow-sm);
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease,
+    background-color 0.15s ease;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translate(-1px, -2px) rotate(-0.6deg);
+  box-shadow: 3px 4px 0 var(--ink-outline);
+}
+
+.btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink-outline);
+}
+
+.fx-row,
+.chip,
+.quest-step,
+.player-pill,
+.scope-pill,
+.quest-badge {
+  border-width: 2px;
+}
+
+.fx-row:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 3px 0 var(--ink-outline);
+}
+
+.scope-pill {
+  transform: rotate(-1.5deg);
+  box-shadow: 2px 2px 0 var(--ink-outline);
+  border: 2px solid var(--ink-outline);
+}
+
+.brand-mark {
+  box-shadow: 3px 3px 0 var(--ink-outline);
+  transform: rotate(-4deg);
+}
+
+.seg-group {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pref-row {
+  flex-wrap: wrap;
+}
+
+.app-shell > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .app-shell {
+    padding: 12px 10px 24px;
+    gap: 12px;
+  }
+
+  .brand h1 {
+    font-size: 18px;
+  }
+
+  .toolbar {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .profile-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-panel {
+    position: fixed;
+    top: 64px;
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-height: calc(100vh - 80px);
+  }
+
+  .banner-cmd {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .fx-row {
+    flex-wrap: wrap;
+  }
+
+  .fx-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .fx-prompt-input {
+    width: 100%;
+  }
+
+  .editor-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 .banner {

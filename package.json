@@ -11,6 +11,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource-variable/recursive": "^6.0.1",
+    "@fontsource/opendyslexic": "^6.0.0",
+    "@fontsource/shantell-sans": "^6.0.1",
     "motion": "^12.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

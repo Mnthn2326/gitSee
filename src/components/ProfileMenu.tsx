@@ -27,6 +27,7 @@ const THEME_OPTIONS: Array<{ id: ThemeChoice; label: string }> = [
 ];
 
 const FONT_OPTIONS: Array<{ id: FontChoice; label: string }> = [
+  { id: 'dyslexic', label: 'OpenDyslexic' },
   { id: 'sans', label: 'Sans' },
   { id: 'rounded', label: 'Rounded' },
   { id: 'mono', label: 'Mono' },

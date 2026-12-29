@@ -132,26 +132,32 @@ function FileCardSvg({
       <rect
         width={CARD_W}
         height={CARD_H}
-        rx={10}
+        rx={12}
         fill="#ffffff"
-        stroke={highlight === 'copy' ? '#2ca26c' : highlight === 'ignored' ? '#dc5b6c' : stroke}
-        strokeWidth={highlight ? 2.4 : 1.5}
+        stroke={
+          highlight === 'copy'
+            ? '#0ea564'
+            : highlight === 'ignored'
+              ? '#e11d48'
+              : stroke || '#182230'
+        }
+        strokeWidth={highlight ? 3 : 2.2}
         strokeDasharray={dashed ? '5 4' : undefined}
       />
       <g transform="translate(11, 13)">
         <path
-          d="M0 2C0 0.9 0.9 0 2 0H11L16 5V21C16 22.1 15.1 23 14 23H2C0.9 23 0 22.1 0 21V2Z"
+          d="M0 2C0 0.9 0.9 0 2 0H11L16 5V21C16 22.1 15.1 23 14 23H2C0.9 23 0.9 22.1 0 21V2Z"
           fill={badgeBg}
-          stroke={stroke}
-          strokeWidth={1.2}
+          stroke="#182230"
+          strokeWidth={1.6}
         />
-        <path d="M11 0V5H16" fill="none" stroke={stroke} strokeWidth={1.2} />
+        <path d="M11 0V5H16" fill="none" stroke="#182230" strokeWidth={1.6} />
       </g>
       <text
         x={35}
         y={24}
-        fontFamily="JetBrains Mono, ui-monospace, monospace"
-        fontSize={12}
+        fontFamily="'Recursive Variable', ui-monospace, monospace"
+        fontSize={11.5}
         fontWeight={700}
         fill="#182230"
       >
@@ -329,19 +335,21 @@ export function GitBoard({
               y={ZONE_Y}
               width={ZONE_W}
               height={ZONE_H}
-              rx={16}
+              rx={18}
               fill={zone.fill}
-              stroke={zone.stroke}
-              strokeWidth={1.8}
+              stroke="#182230"
+              strokeWidth={2.8}
             />
             <path
-              d={`M ${zone.x} ${ZONE_Y + 16} Q ${zone.x} ${ZONE_Y} ${zone.x + 16} ${ZONE_Y} H ${zone.x + ZONE_W - 16} Q ${zone.x + ZONE_W} ${ZONE_Y} ${zone.x + ZONE_W} ${ZONE_Y + 16} V ${ZONE_Y + 56} H ${zone.x} Z`}
+              d={`M ${zone.x} ${ZONE_Y + 18} Q ${zone.x} ${ZONE_Y} ${zone.x + 18} ${ZONE_Y} H ${zone.x + ZONE_W - 18} Q ${zone.x + ZONE_W} ${ZONE_Y} ${zone.x + ZONE_W} ${ZONE_Y + 18} V ${ZONE_Y + 56} H ${zone.x} Z`}
               fill={zone.headerFill}
+              stroke="#182230"
+              strokeWidth={2.4}
             />
             <text
               x={zone.x + 14}
               y={ZONE_Y + 25}
-              fontFamily="Inter, system-ui, sans-serif"
+              fontFamily="'Shantell Sans', system-ui, sans-serif"
               fontSize={13.5}
               fontWeight={800}
               fill={zone.text}
@@ -350,12 +358,12 @@ export function GitBoard({
             </text>
             <text
               x={zone.x + 14}
-              y={ZONE_Y + 43}
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fontSize={10.5}
+              y={ZONE_Y + 44}
+              fontFamily="'Recursive Variable', ui-monospace, monospace"
+              fontSize={10}
               fontWeight={600}
               fill={zone.text}
-              opacity={0.82}
+              opacity={0.9}
             >
               {zone.subtitle}
             </text>
