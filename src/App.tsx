@@ -15,6 +15,7 @@ import {
   type RoomPlayer,
   type RoomState,
 } from './engine/room';
+import { sanitizePlayerName, sanitizeRoomCode } from './engine/sanitize';
 import { createBroadcastTransport, type RoomTransport } from './multiplayer/transport';
 
 interface BannerState {
@@ -42,8 +43,10 @@ function makeSelfId(): string {
 function readUrlJoinParams(): { roomCode: string | null; playerName: string | null } {
   if (typeof window === 'undefined') return { roomCode: null, playerName: null };
   const params = new URLSearchParams(window.location.search);
-  const room = params.get('room')?.trim().toUpperCase() || null;
-  const player = params.get('player')?.trim() || null;
+  const rawRoom = params.get('room');
+  const rawPlayer = params.get('player');
+  const room = rawRoom ? sanitizeRoomCode(rawRoom) : null;
+  const player = rawPlayer ? sanitizePlayerName(rawPlayer, '') || null : null;
   return { roomCode: room, playerName: player };
 }
 
@@ -140,8 +143,9 @@ export function App() {
 
   const joinRoom = useCallback(
     (roomCode: string, playerName: string) => {
-      const normalized = roomCode.trim().toUpperCase();
-      if (!normalized || !playerName.trim()) return;
+      const normalized = sanitizeRoomCode(roomCode);
+      const safeName = sanitizePlayerName(playerName, '');
+      if (!normalized || !safeName) return;
       if (roomRef.current?.code === normalized && transportRef.current) return;
 
       transportRef.current?.close();
@@ -149,8 +153,8 @@ export function App() {
       const now = Date.now();
       const player: RoomPlayer = {
         id: selfId,
-        name: playerName.trim(),
-        color: pickPlayerColor(playerName.trim()),
+        name: safeName,
+        color: pickPlayerColor(safeName),
         branch: gitStateRef.current.headBranch,
         lastSeenAt: now,
       };
