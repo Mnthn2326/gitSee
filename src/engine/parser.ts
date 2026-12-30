@@ -7,7 +7,13 @@ export type ParseResult =
   | { ok: true; parsed: ParsedCommand }
   | { ok: false; message: string; hint: string };
 
-const SHELL_OPERATOR_PATTERN = /(?:&&|\|\||[;|`]|\$\()/;
+function isShellOperatorAt(input: string, index: number): boolean {
+  const ch = input[index];
+  if (ch === ';' || ch === '|' || ch === '`') return true;
+  if (ch === '&' && input[index + 1] === '&') return true;
+  if (ch === '$' && input[index + 1] === '(') return true;
+  return false;
+}
 
 export function parseCommand(input: string): ParseResult {
   const raw = input.trim();
@@ -17,14 +23,6 @@ export function parseCommand(input: string): ParseResult {
       ok: false,
       message: 'Type a command first.',
       hint: 'Try `git add index.html` or `git add .` to stage changes.',
-    };
-  }
-
-  if (SHELL_OPERATOR_PATTERN.test(raw)) {
-    return {
-      ok: false,
-      message: 'Chained or shell commands are blocked here.',
-      hint: 'GitSee simulates Git safely—type one plain command like `git add index.html`.',
     };
   }
 
@@ -42,6 +40,14 @@ export function parseCommand(input: string): ParseResult {
         current += ch;
       }
       continue;
+    }
+
+    if (isShellOperatorAt(raw, i)) {
+      return {
+        ok: false,
+        message: 'Chained or shell commands are blocked here.',
+        hint: 'GitSee simulates Git safely—type one plain command like `git add index.html`.',
+      };
     }
 
     if (ch === '"' || ch === "'") {
