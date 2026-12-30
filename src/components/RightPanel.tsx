@@ -19,10 +19,11 @@ interface RightPanelProps {
   selfId: string;
   initialName: string;
   initialColor: string;
+  initialRoomCode?: string;
   gitState: GitState;
   quest: QuestSnapshot;
   activityFeed: RoomFeedEntry[];
-  onJoinRoom: (playerName: string, color: string) => void;
+  onJoinRoom: (roomCode: string, playerName: string, color: string) => void;
   onLeaveRoom: () => void;
   onChaosEdit: () => void;
   onReact: (emoji: string) => void;
@@ -48,6 +49,7 @@ export function RightPanel({
   selfId,
   initialName,
   initialColor,
+  initialRoomCode = '',
   gitState,
   quest,
   activityFeed,
@@ -61,6 +63,7 @@ export function RightPanel({
 }: RightPanelProps) {
   const [nameInput, setNameInput] = useState(initialName);
   const [colorInput, setColorInput] = useState(initialColor);
+  const [roomCodeInput, setRoomCodeInput] = useState(initialRoomCode);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -74,6 +77,12 @@ export function RightPanel({
       setColorInput(initialColor);
     }
   }, [initialColor, joined]);
+
+  useEffect(() => {
+    if (!joined && initialRoomCode) {
+      setRoomCodeInput(initialRoomCode);
+    }
+  }, [initialRoomCode, joined]);
 
   const players = room
     ? Object.values(room.players).sort((a, b) => a.name.localeCompare(b.name))
@@ -143,9 +152,10 @@ export function RightPanel({
                 className="stack-card"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const trimmedCode = roomCodeInput.trim().toUpperCase();
                   const trimmed = nameInput.trim();
-                  if (!trimmed) return;
-                  onJoinRoom(trimmed, colorInput);
+                  if (!trimmedCode || !trimmed) return;
+                  onJoinRoom(trimmedCode, trimmed, colorInput);
                 }}
               >
                 <div className="stack-row-between">
@@ -154,6 +164,20 @@ export function RightPanel({
                   </span>
                   <span className={`conn-pill conn-${connectionState}`}>{connectionLabel}</span>
                 </div>
+
+                <label className="stack-field">
+                  <span>Room code</span>
+                  <input
+                    className="mini-input full-w"
+                    value={roomCodeInput}
+                    onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                    maxLength={12}
+                    placeholder="Enter 6-character code"
+                    autoComplete="off"
+                    spellCheck={false}
+                    required
+                  />
+                </label>
 
                 <label className="stack-field">
                   <span>Your name</span>
@@ -189,7 +213,7 @@ export function RightPanel({
                 <button
                   type="submit"
                   className="btn btn-primary full-w"
-                  disabled={!nameInput.trim()}
+                  disabled={!roomCodeInput.trim() || !nameInput.trim()}
                 >
                   Join Room
                 </button>

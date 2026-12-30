@@ -8,6 +8,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { createHttpRequestHandler } from './httpHandler';
 import { listenOnAvailablePort } from './port';
 import { MAX_WS_MESSAGE_BYTES, RoomHub } from './roomHub';
+import { attachWebSocketUpgradeHandler, buildAllowedOrigins } from './wsSecurity';
 
 const HOST = '0.0.0.0';
 const PREFERRED_PORT = Number(process.env.PORT ?? 3000) || 3000;
@@ -65,20 +66,32 @@ async function main(): Promise<void> {
   );
 
   const wss = new WebSocketServer({
-    server,
-    path: '/ws',
+    noServer: true,
     maxPayload: MAX_WS_MESSAGE_BYTES,
+  });
+
+  const lanIps = getLanIPv4Addresses();
+  const extraOrigins = (process.env.GITSEE_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowedOrigins = buildAllowedOrigins(boundPort, lanIps, extraOrigins);
+
+  attachWebSocketUpgradeHandler(server, wss, {
+    path: '/ws',
+    allowedOrigins,
   });
 
   const aliveMap = new WeakMap<WebSocket, boolean>();
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     aliveMap.set(ws, true);
     ws.on('pong', () => {
       aliveMap.set(ws, true);
     });
 
-    hub.handleConnect(ws);
+    const clientKey = req.socket.remoteAddress ?? 'unknown';
+    hub.handleConnect(ws, clientKey);
 
     ws.on('message', (data) => {
       if (typeof data === 'string' || Buffer.isBuffer(data)) {
@@ -110,9 +123,9 @@ async function main(): Promise<void> {
     }
   }, HEARTBEAT_INTERVAL_MS);
 
-  const lanIps = getLanIPv4Addresses();
-  const lanUrls = lanIps.map((ip) => `http://${ip}:${boundPort}`);
-  const localUrl = `http://localhost:${boundPort}`;
+  const roomFragment = `/#room=${encodeURIComponent(hub.getRoomCode())}`;
+  const lanUrls = lanIps.map((ip) => `http://${ip}:${boundPort}${roomFragment}`);
+  const localUrl = `http://localhost:${boundPort}${roomFragment}`;
   const shareUrl = lanUrls[0] ?? localUrl;
   const allUrls = [...lanUrls, localUrl];
 

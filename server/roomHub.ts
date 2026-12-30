@@ -10,13 +10,16 @@ import {
 } from '../src/engine/room';
 import { validateRoomMessage } from '../src/engine/sanitize';
 import type { RoomInfoPayload, ServerToClientMessage } from '../src/multiplayer/protocol';
+import { RoomCodeRateLimiter } from './wsSecurity';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const MAX_WS_MESSAGE_BYTES = 256 * 1024;
 export const DEFAULT_DISCONNECT_GRACE_MS = 15_000;
+export const DEFAULT_AUTH_TIMEOUT_MS = 30_000;
 
 export interface SocketLike {
   send(data: string): void;
+  close?: () => void;
 }
 
 export interface RoomHubOptions {
@@ -25,6 +28,7 @@ export interface RoomHubOptions {
   urls?: string[];
   qrDataUrl?: string;
   graceMs?: number;
+  authTimeoutMs?: number;
   now?: () => number;
 }
 
@@ -49,15 +53,34 @@ function generatePlayerId(): string {
   return randomBytes(6).toString('hex');
 }
 
+function formatCooldown(seconds: number): string {
+  if (seconds >= 60) {
+    const mins = Math.ceil(seconds / 60);
+    return mins === 1 ? '1 minute' : `${mins} minutes`;
+  }
+  return seconds === 1 ? '1 second' : `${seconds} seconds`;
+}
+
+function constantTimeCodeMatch(expected: string, provided: string): boolean {
+  const a = hashSessionToken(expected.toUpperCase());
+  const b = hashSessionToken(provided.toUpperCase());
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export class RoomHub {
   private room: RoomState;
   private readonly graceMs: number;
+  private readonly authTimeoutMs: number;
   private readonly now: () => number;
+  private readonly rateLimiter: RoomCodeRateLimiter;
   private shareUrl: string;
   private urls: string[];
   private qrDataUrl: string;
 
   private readonly clients = new Set<SocketLike>();
+  private readonly unauthClients = new Set<SocketLike>();
+  private readonly socketClientKey = new Map<SocketLike, string>();
+  private readonly authTimers = new Map<SocketLike, ReturnType<typeof setTimeout>>();
   private readonly socketToPlayer = new Map<SocketLike, string>();
   private readonly playerToSockets = new Map<string, Set<SocketLike>>();
   private readonly playerTokens = new Map<string, Buffer>();
@@ -68,7 +91,9 @@ export class RoomHub {
     const initial = createInitialState();
     this.room = createRoomState(code, initial.remote);
     this.graceMs = options.graceMs ?? DEFAULT_DISCONNECT_GRACE_MS;
+    this.authTimeoutMs = options.authTimeoutMs ?? DEFAULT_AUTH_TIMEOUT_MS;
     this.now = options.now ?? (() => Date.now());
+    this.rateLimiter = new RoomCodeRateLimiter(this.now);
     this.shareUrl = options.shareUrl ?? '';
     this.urls = options.urls ?? [];
     this.qrDataUrl = options.qrDataUrl ?? '';
@@ -98,20 +123,32 @@ export class RoomHub {
     };
   }
 
-  handleConnect(socket: SocketLike): void {
-    this.clients.add(socket);
+  handleConnect(socket: SocketLike, clientKey = 'default'): void {
+    this.unauthClients.add(socket);
+    this.socketClientKey.set(socket, clientKey);
+
+    const authTimer = setTimeout(() => {
+      this.authTimers.delete(socket);
+      if (!this.unauthClients.has(socket)) return;
+      this.sendError(socket, 'Room code required. Connection closed.');
+      this.unauthClients.delete(socket);
+      this.socketClientKey.delete(socket);
+      socket.close?.();
+    }, this.authTimeoutMs);
+    this.authTimers.set(socket, authTimer);
+
+    // Never send room code, room state, share URL, or QR before a valid room code is provided.
     this.send(socket, {
       type: 'WELCOME',
-      roomCode: this.room.code,
-      shareUrl: this.shareUrl,
-      urls: this.urls,
-      qrDataUrl: this.qrDataUrl,
-      room: this.room,
+      requiresRoomCode: true,
     });
   }
 
   handleDisconnect(socket: SocketLike): void {
+    this.cancelAuthTimer(socket);
+    this.unauthClients.delete(socket);
     this.clients.delete(socket);
+    this.socketClientKey.delete(socket);
     const playerId = this.socketToPlayer.get(socket);
     this.socketToPlayer.delete(socket);
     if (!playerId) return;
@@ -147,8 +184,33 @@ export class RoomHub {
       return;
     }
 
-    if (valid.roomCode !== this.room.code) {
-      this.sendError(socket, `Room code mismatch. This server hosts room ${this.room.code}.`);
+    const clientKey = this.socketClientKey.get(socket) ?? 'default';
+    if (!this.clients.has(socket)) {
+      const lock = this.rateLimiter.checkLocked(clientKey);
+      if (lock.locked) {
+        this.sendError(
+          socket,
+          `Too many wrong room codes. Try again in ${formatCooldown(lock.retryAfterSeconds)}.`,
+        );
+        return;
+      }
+    }
+
+    if (!constantTimeCodeMatch(this.room.code, valid.roomCode)) {
+      const failure = this.rateLimiter.recordFailure(clientKey, valid.roomCode);
+      if (failure.retryAfterSeconds > 0) {
+        this.sendError(
+          socket,
+          `Too many wrong room codes. Try again in ${formatCooldown(failure.retryAfterSeconds)}.`,
+        );
+      } else {
+        this.sendError(socket, 'Incorrect room code. Check the code and try again.');
+      }
+      return;
+    }
+
+    if (!this.clients.has(socket) && valid.type !== 'JOIN') {
+      this.sendError(socket, 'Join the room with a valid room code first.');
       return;
     }
 
@@ -178,6 +240,11 @@ export class RoomHub {
           sessionToken = generateSessionToken();
           this.playerTokens.set(playerId, hashSessionToken(sessionToken));
         }
+
+        this.cancelAuthTimer(socket);
+        this.unauthClients.delete(socket);
+        this.clients.add(socket);
+        this.rateLimiter.recordSuccess(this.socketClientKey.get(socket) ?? 'default');
 
         this.cancelLeaveTimer(playerId);
         this.bindSocketToPlayer(socket, playerId);
@@ -212,6 +279,9 @@ export class RoomHub {
           sessionToken,
           ...(renamedFrom ? { renamedFrom } : {}),
           room: this.room,
+          shareUrl: this.shareUrl,
+          urls: this.urls,
+          qrDataUrl: this.qrDataUrl,
         });
 
         // Broadcast to peers (skip duplicate join noise if reconnecting with same state)
@@ -229,6 +299,8 @@ export class RoomHub {
         }
         this.removePlayerImmediately(boundId);
         this.unbindSocket(socket);
+        this.clients.delete(socket);
+        this.unauthClients.add(socket);
         return;
       }
 
@@ -365,6 +437,14 @@ export class RoomHub {
     this.leaveTimers.set(playerId, timer);
   }
 
+  private cancelAuthTimer(socket: SocketLike): void {
+    const timer = this.authTimers.get(socket);
+    if (timer) {
+      clearTimeout(timer);
+      this.authTimers.delete(socket);
+    }
+  }
+
   private cancelLeaveTimer(playerId: string): void {
     const timer = this.leaveTimers.get(playerId);
     if (timer) {
@@ -427,12 +507,19 @@ export class RoomHub {
   }
 
   dispose(): void {
+    for (const timer of this.authTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.authTimers.clear();
     for (const timer of this.leaveTimers.values()) {
       clearTimeout(timer);
     }
     this.leaveTimers.clear();
     this.playerTokens.clear();
+    this.rateLimiter.clear();
     this.clients.clear();
+    this.unauthClients.clear();
+    this.socketClientKey.clear();
     this.socketToPlayer.clear();
     this.playerToSockets.clear();
   }

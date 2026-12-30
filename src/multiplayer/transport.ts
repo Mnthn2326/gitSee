@@ -153,7 +153,7 @@ export function createWebSocketTransport(
       const msg = parsed as Partial<ServerToClientMessage>;
 
       if (msg.type === 'WELCOME') {
-        if (typeof msg.roomCode === 'string' && msg.room) {
+        if (msg.requiresRoomCode === true) {
           handlers.onWelcome?.(msg as WelcomeMessage);
         }
         return;

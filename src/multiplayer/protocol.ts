@@ -10,11 +10,7 @@ export interface RoomInfoPayload {
 
 export interface WelcomeMessage {
   type: 'WELCOME';
-  roomCode: string;
-  shareUrl: string;
-  urls: string[];
-  qrDataUrl: string;
-  room: RoomState;
+  requiresRoomCode: true;
 }
 
 export interface JoinedMessage {
@@ -24,6 +20,9 @@ export interface JoinedMessage {
   sessionToken: string;
   renamedFrom?: string;
   room: RoomState;
+  shareUrl?: string;
+  urls?: string[];
+  qrDataUrl?: string;
 }
 
 export interface ServerErrorMessage {

@@ -60,64 +60,120 @@ describe('dedupePlayerName', () => {
 });
 
 describe('RoomHub validation, duplicate names, and reconnect', () => {
-  it('sends WELCOME on connect and validates every incoming message', () => {
-    const hub = new RoomHub({
-      roomCode: 'AB12CD',
-      shareUrl: 'http://192.168.1.10:3000',
-      urls: ['http://192.168.1.10:3000'],
-      qrDataUrl: 'data:image/png;base64,abc',
-      graceMs: 5000,
-    });
-
-    const a = createFakeSocket();
-    hub.handleConnect(a.socket);
-    expect(a.sent[0]).toMatchObject({
-      type: 'WELCOME',
-      roomCode: 'AB12CD',
-      shareUrl: 'http://192.168.1.10:3000',
-    });
-
-    // Invalid JSON
-    hub.handleRawMessage(a.socket, '{bad json');
-    expect(a.sent.at(-1)?.type).toBe('SERVER_ERROR');
-
-    // Wrong room code
-    hub.handleRawMessage(
-      a.socket,
-      JSON.stringify({ type: 'JOIN', roomCode: 'OTHER1', player: makePlayer() }),
-    );
-    expect(a.sent.at(-1)?.type).toBe('SERVER_ERROR');
-
-    // Prototype pollution key
-    hub.handleRawMessage(
-      a.socket,
-      '{"type":"JOIN","roomCode":"AB12CD","__proto__":{"polluted":true},"player":{"id":"p1","name":"Eve","color":"#2563eb","branch":"main","lastSeenAt":1}}',
-    );
-    expect(a.sent.at(-1)?.type).toBe('SERVER_ERROR');
-
-    // Unjoined COMMAND_SYNC rejected
-    const init = createInitialState();
-    hub.handleRawMessage(
-      a.socket,
-      JSON.stringify({
-        type: 'COMMAND_SYNC',
+  it('sends no room code or state before a valid code, returns share info on JOINED, and rate-limits wrong codes', () => {
+    vi.useFakeTimers();
+    try {
+      const hub = new RoomHub({
         roomCode: 'AB12CD',
-        player: makePlayer(),
-        remote: init.remote,
-        entry: {
-          id: 'e1',
-          playerId: 'p1',
-          playerName: 'Sam',
-          color: '#2563eb',
-          command: 'git status',
-          summary: 'Sam ran git status',
-          kind: 'command',
-          timestamp: 1000,
-        },
-      }),
-    );
-    expect(a.sent.at(-1)?.type).toBe('SERVER_ERROR');
-    hub.dispose();
+        shareUrl: 'http://192.168.1.10:3000/#room=AB12CD',
+        urls: ['http://192.168.1.10:3000/#room=AB12CD'],
+        qrDataUrl: 'data:image/png;base64,abc',
+        graceMs: 5000,
+        authTimeoutMs: 2000,
+      });
+
+      let closed = false;
+      const a = createFakeSocket();
+      a.socket.close = () => {
+        closed = true;
+      };
+      hub.handleConnect(a.socket, '10.0.0.1');
+
+      // Pre-auth WELCOME must NOT leak room code, room state, shareUrl, or QR
+      expect(a.sent[0]).toEqual({
+        type: 'WELCOME',
+        requiresRoomCode: true,
+      });
+      const serializedWelcome = JSON.stringify(a.sent[0]);
+      expect(serializedWelcome).not.toContain('AB12CD');
+      expect(serializedWelcome).not.toContain('shareUrl');
+      expect(serializedWelcome).not.toContain('qrDataUrl');
+
+      // Unauthenticated socket cannot request state sync
+      hub.handleRawMessage(
+        a.socket,
+        JSON.stringify({ type: 'REQUEST_SYNC', roomCode: 'AB12CD', fromPlayerId: 'p1' }),
+      );
+      expect(a.sent.at(-1)?.type).toBe('SERVER_ERROR');
+
+      // Invalid JSON
+      hub.handleRawMessage(a.socket, '{bad json');
+      expect(a.sent.at(-1)?.type).toBe('SERVER_ERROR');
+
+      // Prototype pollution key
+      hub.handleRawMessage(
+        a.socket,
+        '{"type":"JOIN","roomCode":"AB12CD","__proto__":{"polluted":true},"player":{"id":"p1","name":"Eve","color":"#2563eb","branch":"main","lastSeenAt":1}}',
+      );
+      expect(a.sent.at(-1)?.type).toBe('SERVER_ERROR');
+
+      // 5 unique wrong room codes trigger cooldown without echoing real code
+      for (let i = 1; i <= 5; i += 1) {
+        hub.handleRawMessage(
+          a.socket,
+          JSON.stringify({ type: 'JOIN', roomCode: `BAD00${i}`, player: makePlayer() }),
+        );
+        const err = a.sent.at(-1);
+        expect(err?.type).toBe('SERVER_ERROR');
+        if (err?.type === 'SERVER_ERROR') {
+          expect(err.message).not.toContain('AB12CD');
+        }
+      }
+      // 6th attempt even with right code is blocked while locked out
+      hub.handleRawMessage(
+        a.socket,
+        JSON.stringify({ type: 'JOIN', roomCode: 'AB12CD', player: makePlayer() }),
+      );
+      expect(a.sent.at(-1)?.type).toBe('SERVER_ERROR');
+
+      // Auth timeout closes unjoined socket
+      vi.advanceTimersByTime(2001);
+      expect(closed).toBe(true);
+
+      // Different IP can join with valid code and receives share/QR info in JOINED
+      const b = createFakeSocket();
+      hub.handleConnect(b.socket, '10.0.0.2');
+      hub.handleRawMessage(
+        b.socket,
+        JSON.stringify({ type: 'JOIN', roomCode: 'AB12CD', player: makePlayer({ name: 'Ada' }) }),
+      );
+      const joined = b.sent.find((m) => m.type === 'JOINED');
+      expect(joined).toMatchObject({
+        type: 'JOINED',
+        roomCode: 'AB12CD',
+        shareUrl: 'http://192.168.1.10:3000/#room=AB12CD',
+        qrDataUrl: 'data:image/png;base64,abc',
+      });
+
+      // Unjoined bystander socket must NOT receive peer broadcasts
+      const bystander = createFakeSocket();
+      hub.handleConnect(bystander.socket, '10.0.0.3');
+      const init = createInitialState();
+      hub.handleRawMessage(
+        b.socket,
+        JSON.stringify({
+          type: 'COMMAND_SYNC',
+          roomCode: 'AB12CD',
+          player: joined?.type === 'JOINED' ? joined.player : makePlayer(),
+          remote: init.remote,
+          entry: {
+            id: 'e1',
+            playerId: joined?.type === 'JOINED' ? joined.player.id : 'p1',
+            playerName: 'Ada',
+            color: '#2563eb',
+            command: 'git status',
+            summary: 'Ada ran git status',
+            kind: 'command',
+            timestamp: 1000,
+          },
+        }),
+      );
+      expect(bystander.sent.filter((m) => m.type === 'COMMAND_SYNC')).toHaveLength(0);
+
+      hub.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('deduplicates duplicate names and prevents spoofing another player id', () => {
