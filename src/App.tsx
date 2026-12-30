@@ -40,7 +40,7 @@ import {
   type RoomReaction,
   type RoomState,
 } from './engine/room';
-import { sanitizePlayerName } from './engine/sanitize';
+import { sanitizePlayerName, sanitizeRoomCode } from './engine/sanitize';
 import type { RoomInfoPayload } from './multiplayer/protocol';
 import {
   createWebSocketTransport,
@@ -63,6 +63,19 @@ function readUrlPlayerParam(): string | null {
   const params = new URLSearchParams(window.location.search);
   const rawPlayer = params.get('player');
   return rawPlayer ? sanitizePlayerName(rawPlayer, '') || null : null;
+}
+
+function readUrlRoomCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash.replace(/^#/, '');
+  const hashParams = new URLSearchParams(hash);
+  const rawFromHash = hashParams.get('room');
+  if (rawFromHash) {
+    return sanitizeRoomCode(rawFromHash);
+  }
+  const searchParams = new URLSearchParams(window.location.search);
+  const rawFromSearch = searchParams.get('room');
+  return rawFromSearch ? sanitizeRoomCode(rawFromSearch) : null;
 }
 
 function hasConflictMarkers(state: GitState): boolean {
@@ -104,6 +117,7 @@ export function App() {
   const [joined, setJoined] = useState(false);
   const [connectionState, setConnectionState] = useState<ConnectionState>('connecting');
   const [roomInfo, setRoomInfo] = useState<RoomInfoPayload | null>(null);
+  const [urlRoomCode] = useState<string | null>(() => readUrlRoomCode());
   const [urlPlayerName] = useState<string | null>(() => readUrlPlayerParam());
   const [profile, setProfile] = useState<ProfileSettings>({
     name: savedSession?.name ?? urlPlayerName ?? '',
@@ -268,6 +282,9 @@ export function App() {
     clearSession();
     savedSessionRef.current = null;
     sessionTokenRef.current = null;
+    roomRef.current = null;
+    setRoom(null);
+    setRoomInfo(null);
     joinedRef.current = false;
     setJoined(false);
     pushToast({ tone: 'info', message: 'Left the room.' });
@@ -325,16 +342,16 @@ export function App() {
   );
 
   const joinRoom = useCallback(
-    (playerName: string, color: string) => {
-      const activeCode = roomRef.current?.code;
-      if (!activeCode) {
+    (roomCode: string, playerName: string, color: string) => {
+      const safeCode = sanitizeRoomCode(roomCode);
+      if (!safeCode) {
         pushToast({
           tone: 'error',
-          message: 'Still connecting to the room server. Try again in a moment.',
+          message: 'Enter a valid room code (3–12 letters or numbers).',
         });
         return;
       }
-      sendJoin(activeCode, playerName, color);
+      sendJoin(safeCode, playerName, color);
     },
     [sendJoin, pushToast],
   );
@@ -345,30 +362,25 @@ export function App() {
       onConnectionChange: (nextState) => {
         setConnectionState(nextState);
       },
-      onWelcome: (msg) => {
-        setRoomInfo({
-          roomCode: msg.roomCode,
-          shareUrl: msg.shareUrl,
-          urls: msg.urls,
-          qrDataUrl: msg.qrDataUrl,
-          playerCount: Object.keys(msg.room.players).length,
-        });
-        roomRef.current = msg.room;
-        setRoom(msg.room);
-        setGitState((localPrev) => withSyncedRemote(localPrev, msg.room.remote));
-
-        // Auto-reconnect after a page refresh if this tab was in this room
+      onWelcome: () => {
+        // Server does not send room code or state until JOIN succeeds.
+        // Auto-reconnect after refresh only when we have a saved session token.
         const saved = savedSessionRef.current;
-        if (saved && saved.roomCode === msg.roomCode && saved.name) {
-          sendJoin(msg.roomCode, saved.name, saved.color, saved.avatar);
+        if (saved && saved.roomCode && saved.name && saved.sessionToken) {
+          sendJoin(saved.roomCode, saved.name, saved.color, saved.avatar);
         }
       },
       onJoined: (msg) => {
         roomRef.current = msg.room;
         setRoom(msg.room);
-        setRoomInfo((prev) =>
-          prev ? { ...prev, playerCount: Object.keys(msg.room.players).length } : prev,
-        );
+        setRoomInfo((prev) => ({
+          roomCode: msg.roomCode,
+          shareUrl: msg.shareUrl ?? prev?.shareUrl ?? '',
+          urls: msg.urls ?? prev?.urls ?? [],
+          qrDataUrl: msg.qrDataUrl ?? prev?.qrDataUrl ?? '',
+          playerCount: Object.keys(msg.room.players).length,
+        }));
+        setGitState((localPrev) => withSyncedRemote(localPrev, msg.room.remote));
         joinedRef.current = true;
         setJoined(true);
 
@@ -1057,6 +1069,7 @@ export function App() {
       selfId={selfId}
       initialName={profile.name}
       initialColor={profile.color}
+      initialRoomCode={urlRoomCode ?? savedSession?.roomCode ?? ''}
       gitState={gitState}
       quest={quest}
       activityFeed={activityFeed}

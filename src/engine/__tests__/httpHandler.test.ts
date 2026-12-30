@@ -107,15 +107,15 @@ describe('createHttpRequestHandler', () => {
   });
 
   it('catches synchronous errors in request handling and returns 500 without crashing', async () => {
-    const brokenHub = {
-      getRoomInfo() {
-        throw new Error('boom sync');
-      },
-      getRoomCode() {
-        throw new Error('boom sync');
-      },
-    } as unknown as RoomHub;
-    const errServer = createServer(createHttpRequestHandler({ distDir, hub: brokenHub }));
+    const handler = createHttpRequestHandler({ distDir, hub });
+    const errServer = createServer((req, res) => {
+      Object.defineProperty(req, 'url', {
+        get() {
+          throw new Error('boom sync');
+        },
+      });
+      handler(req, res);
+    });
     const errPort = await listenOnRandomPort(errServer);
     try {
       const response = await sendRawTcpRequest(
@@ -134,5 +134,32 @@ describe('createHttpRequestHandler', () => {
       'GET http://[invalid HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n',
     );
     expect(response).toMatch(/^HTTP\/1\.1 400 Bad Request\r\n/);
+  });
+
+  it('does not leak room code, share URL, QR code, or player count on /api/health or /api/room', async () => {
+    hub.setShareInfo({
+      shareUrl: 'http://192.168.1.10:3000/#room=AB12CD',
+      urls: ['http://192.168.1.10:3000/#room=AB12CD'],
+      qrDataUrl: 'data:image/png;base64,SECRETQR',
+    });
+
+    const health = await sendRawTcpRequest(
+      port,
+      'GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n',
+    );
+    expect(health).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
+    expect(health).not.toContain('AB12CD');
+    expect(health).not.toContain('roomCode');
+
+    const room = await sendRawTcpRequest(
+      port,
+      'GET /api/room HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n',
+    );
+    expect(room).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
+    expect(room).not.toContain('AB12CD');
+    expect(room).not.toContain('SECRETQR');
+    expect(room).not.toContain('shareUrl');
+    expect(room).not.toContain('playerCount');
+    expect(room).toContain('requiresRoomCode');
   });
 });

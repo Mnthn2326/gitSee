@@ -24,7 +24,7 @@ const MIME_TYPES: Record<string, string> = {
 
 export interface HttpHandlerOptions {
   distDir: string;
-  hub: Pick<RoomHub, 'getRoomInfo' | 'getRoomCode'>;
+  hub?: Pick<RoomHub, 'getRoomInfo' | 'getRoomCode'>;
 }
 
 function setSecurityHeaders(res: ServerResponse): void {
@@ -114,7 +114,7 @@ export async function serveStatic(
   }
 }
 
-export function createHttpRequestHandler({ distDir, hub }: HttpHandlerOptions): RequestListener {
+export function createHttpRequestHandler({ distDir }: HttpHandlerOptions): RequestListener {
   return (req, res) => {
     try {
       setSecurityHeaders(res);
@@ -122,7 +122,7 @@ export function createHttpRequestHandler({ distDir, hub }: HttpHandlerOptions): 
       const urlPath = (req.url ?? '/').split('?')[0];
 
       if (urlPath === '/api/room' && method === 'GET') {
-        const body = JSON.stringify(hub.getRoomInfo());
+        const body = JSON.stringify({ requiresRoomCode: true });
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
@@ -132,7 +132,7 @@ export function createHttpRequestHandler({ distDir, hub }: HttpHandlerOptions): 
       }
 
       if (urlPath === '/api/health' && method === 'GET') {
-        const body = JSON.stringify({ ok: true, roomCode: hub.getRoomCode() });
+        const body = JSON.stringify({ ok: true });
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
