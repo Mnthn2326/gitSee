@@ -16,6 +16,7 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const SAFE_BRANCH_PATTERN = /^[a-zA-Z0-9._/-]+$/;
 const SAFE_ROOM_CODE_PATTERN = /^[A-Z0-9-]{3,12}$/;
+const SAFE_SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -278,7 +279,17 @@ export function validateRoomMessage(raw: unknown): RoomMessage | null {
   switch (raw.type) {
     case 'JOIN': {
       const player = validatePlayer(raw.player);
-      return player ? { type: 'JOIN', roomCode, player } : null;
+      if (!player) return null;
+      if (raw.sessionToken !== undefined) {
+        if (
+          typeof raw.sessionToken !== 'string' ||
+          !SAFE_SESSION_TOKEN_PATTERN.test(raw.sessionToken)
+        ) {
+          return null;
+        }
+        return { type: 'JOIN', roomCode, player, sessionToken: raw.sessionToken };
+      }
+      return { type: 'JOIN', roomCode, player };
     }
     case 'LEAVE': {
       if (typeof raw.playerId !== 'string' || raw.playerId.length === 0 || raw.playerId.length > 64) {

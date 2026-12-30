@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createInitialState } from '../src/engine/initialState';
 import {
   applyRoomMessage,
@@ -37,6 +37,18 @@ export function generateRoomCode(length = 6): string {
   return code;
 }
 
+function hashSessionToken(token: string): Buffer {
+  return createHash('sha256').update(token, 'utf8').digest();
+}
+
+function generateSessionToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+function generatePlayerId(): string {
+  return randomBytes(6).toString('hex');
+}
+
 export class RoomHub {
   private room: RoomState;
   private readonly graceMs: number;
@@ -48,6 +60,7 @@ export class RoomHub {
   private readonly clients = new Set<SocketLike>();
   private readonly socketToPlayer = new Map<SocketLike, string>();
   private readonly playerToSockets = new Map<string, Set<SocketLike>>();
+  private readonly playerTokens = new Map<string, Buffer>();
   private readonly leaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(options: RoomHubOptions = {}) {
@@ -145,22 +158,45 @@ export class RoomHub {
   private processMessage(socket: SocketLike, message: RoomMessage): void {
     switch (message.type) {
       case 'JOIN': {
-        this.cancelLeaveTimer(message.player.id);
-        this.bindSocketToPlayer(socket, message.player.id);
+        const providedToken = message.sessionToken;
+        let playerId: string;
+        let sessionToken: string;
 
-        const existingPlayer = this.room.players[message.player.id];
+        if (providedToken !== undefined) {
+          if (!this.verifySessionToken(message.player.id, providedToken)) {
+            this.sendError(socket, 'Invalid or expired session token. Please join again.');
+            return;
+          }
+          playerId = message.player.id;
+          sessionToken = providedToken;
+        } else {
+          if (this.room.players[message.player.id] || this.playerTokens.has(message.player.id)) {
+            this.sendError(socket, 'Session token required to rejoin as an existing player.');
+            return;
+          }
+          playerId = this.allocatePlayerId();
+          sessionToken = generateSessionToken();
+          this.playerTokens.set(playerId, hashSessionToken(sessionToken));
+        }
+
+        this.cancelLeaveTimer(playerId);
+        this.bindSocketToPlayer(socket, playerId);
+
+        const existingPlayer = this.room.players[playerId];
         const { name, renamedFrom } = dedupePlayerName(
           this.room.players,
           message.player.name,
-          message.player.id,
+          playerId,
         );
 
         const canonicalPlayer: RoomPlayer = {
           ...message.player,
+          id: playerId,
           name,
           lastSeenAt: this.now(),
         };
 
+        // Never include sessionToken in RoomState or peer broadcasts.
         const joinMessage: RoomMessage = {
           type: 'JOIN',
           roomCode: this.room.code,
@@ -173,6 +209,7 @@ export class RoomHub {
           type: 'JOINED',
           roomCode: this.room.code,
           player: canonicalPlayer,
+          sessionToken,
           ...(renamedFrom ? { renamedFrom } : {}),
           room: this.room,
         });
@@ -336,8 +373,24 @@ export class RoomHub {
     }
   }
 
+  private allocatePlayerId(): string {
+    let candidate = generatePlayerId();
+    while (this.room.players[candidate] || this.playerTokens.has(candidate)) {
+      candidate = generatePlayerId();
+    }
+    return candidate;
+  }
+
+  private verifySessionToken(playerId: string, provided: string): boolean {
+    const stored = this.playerTokens.get(playerId);
+    if (!stored) return false;
+    const candidate = hashSessionToken(provided);
+    return stored.length === candidate.length && timingSafeEqual(stored, candidate);
+  }
+
   private removePlayerImmediately(playerId: string): void {
     this.cancelLeaveTimer(playerId);
+    this.playerTokens.delete(playerId);
     if (!this.room.players[playerId]) return;
     const leaveMsg: RoomMessage = {
       type: 'LEAVE',
@@ -378,6 +431,7 @@ export class RoomHub {
       clearTimeout(timer);
     }
     this.leaveTimers.clear();
+    this.playerTokens.clear();
     this.clients.clear();
     this.socketToPlayer.clear();
     this.playerToSockets.clear();

@@ -112,4 +112,56 @@ describe('input sanitization and room message validation', () => {
       }),
     ).toBeNull();
   });
+
+  it('validates optional sessionToken format on JOIN', () => {
+    const validToken = 'aB3_dE6-gH9jK2lM5nO8pQ1rS4tU7vW0xY3z';
+    const ok = validateRoomMessage({
+      type: 'JOIN',
+      roomCode: 'CREW42',
+      sessionToken: validToken,
+      player: {
+        id: 'p1',
+        name: 'Asha',
+        color: '#2563eb',
+        branch: 'main',
+        lastSeenAt: 1,
+      },
+    });
+    expect(ok?.type).toBe('JOIN');
+    if (ok?.type === 'JOIN') {
+      expect((ok as { sessionToken?: string }).sessionToken).toBe(validToken);
+    }
+
+    // Too short
+    expect(
+      validateRoomMessage({
+        type: 'JOIN',
+        roomCode: 'CREW42',
+        sessionToken: 'short',
+        player: {
+          id: 'p1',
+          name: 'Asha',
+          color: '#2563eb',
+          branch: 'main',
+          lastSeenAt: 1,
+        },
+      }),
+    ).toBeNull();
+
+    // Invalid characters
+    expect(
+      validateRoomMessage({
+        type: 'JOIN',
+        roomCode: 'CREW42',
+        sessionToken: 'invalid token with spaces and $$$$$$!!',
+        player: {
+          id: 'p1',
+          name: 'Asha',
+          color: '#2563eb',
+          branch: 'main',
+          lastSeenAt: 1,
+        },
+      }),
+    ).toBeNull();
+  });
 });
