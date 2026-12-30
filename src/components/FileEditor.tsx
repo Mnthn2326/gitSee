@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { hasConflictMarkers } from '../engine/conflicts';
 import { MAX_FILE_SIZE_BYTES, formatBytes, getUtf8ByteLength } from '../engine/fileOps';
 
 interface FileEditorProps {
@@ -43,8 +44,7 @@ export function FileEditor({ file, content, onSave, onClose }: FileEditorProps) 
   const [draft, setDraft] = useState(content);
   const gutterRef = useRef<HTMLPreElement | null>(null);
 
-  const hasConflict =
-    draft.includes('<<<<<<<') || draft.includes('=======') || draft.includes('>>>>>>>');
+  const hasConflict = hasConflictMarkers(draft);
 
   useEffect(() => {
     setDraft(content);
