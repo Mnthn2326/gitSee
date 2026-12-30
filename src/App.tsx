@@ -40,6 +40,7 @@ import {
 import { applyChaosTeammateEdit, getQuestProgress } from './engine/quests';
 import {
   applyRoomMessage,
+  processRoomMessage,
   withSyncedRemote,
   type RoomFeedEntry,
   type RoomPlayer,
@@ -470,30 +471,26 @@ export function App() {
     });
 
     const unsub = transport.subscribe((msg) => {
-      setRoom((prev) => {
-        if (!prev) return prev;
-        const next = applyRoomMessage(prev, msg);
-        roomRef.current = next;
-        setRoomInfo((info) =>
-          info ? { ...info, playerCount: Object.keys(next.players).length } : info,
-        );
-        if (next.remote !== prev.remote) {
-          setGitState((localPrev) => withSyncedRemote(localPrev, next.remote));
-        }
-        if (msg.type === 'REACTION') {
-          pushFloatingReaction(msg.reaction);
-        }
-        if (msg.type === 'COMMAND_SYNC') {
-          pushToast({
-            tone: msg.entry.kind === 'conflict' ? 'error' : 'info',
-            message: msg.entry.summary,
-          });
-          if (msg.resolvedAfterConflict) {
-            setConfettiKey((k) => k + 1);
-          }
-        }
-        return next;
-      });
+      const outcome = processRoomMessage(roomRef.current, msg);
+      if (!outcome.nextRoom) return;
+
+      roomRef.current = outcome.nextRoom;
+      setRoom(outcome.nextRoom);
+      setRoomInfo((info) => (info ? { ...info, playerCount: outcome.playerCount } : info));
+
+      if (outcome.remoteChanged) {
+        const nextRemote = outcome.nextRoom.remote;
+        setGitState((localPrev) => withSyncedRemote(localPrev, nextRemote));
+      }
+      if (outcome.reaction) {
+        pushFloatingReaction(outcome.reaction);
+      }
+      if (outcome.toast) {
+        pushToast(outcome.toast);
+      }
+      if (outcome.triggerConfetti) {
+        setConfettiKey((k) => k + 1);
+      }
     });
 
     transportRef.current = transport;
