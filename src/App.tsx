@@ -10,7 +10,13 @@ import { RightPanel, type RightTabId } from './components/RightPanel';
 import { StatusStrip } from './components/StatusStrip';
 import { TerminalInput, type TerminalLogEntry } from './components/TerminalInput';
 import { ToastStack, type ToastItem } from './components/ToastStack';
-import { createInitialState, runCommand, type EngineEvent, type GitState } from './engine';
+import {
+  createInitialState,
+  hasConflictMarkers as textHasConflictMarkers,
+  runCommand,
+  type EngineEvent,
+  type GitState,
+} from './engine';
 import {
   createFile,
   createFolder,
@@ -81,9 +87,7 @@ function readUrlRoomCode(): string | null {
 function hasConflictMarkers(state: GitState): boolean {
   return (
     Boolean(state.mergeInProgress?.conflictedFiles.length) ||
-    Object.values(state.working).some(
-      (c) => c.includes('<<<<<<<') || c.includes('=======') || c.includes('>>>>>>>'),
-    )
+    Object.values(state.working).some((c) => textHasConflictMarkers(c))
   );
 }
 

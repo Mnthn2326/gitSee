@@ -10,6 +10,7 @@ import {
 } from './registry';
 import type { CommandResult, GitState } from './types';
 
+export { hasConflictMarkers } from './conflicts';
 export { createInitialState } from './initialState';
 export { getFileStatus, getHeadSnapshot } from './status';
 export {

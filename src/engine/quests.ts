@@ -1,3 +1,4 @@
+import { hasConflictMarkers } from './conflicts';
 import type { Commit, GitState, PullRequest, RemoteState } from './types';
 
 export interface QuestStep {
@@ -13,11 +14,6 @@ export interface QuestSnapshot {
   completed: boolean;
   completedCount: number;
   totalCount: number;
-}
-
-function hasConflictMarkers(content: string | undefined): boolean {
-  if (!content) return false;
-  return content.includes('<<<<<<<') || content.includes('=======') || content.includes('>>>>>>>');
 }
 
 export function getQuestProgress(params: {
