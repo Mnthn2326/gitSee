@@ -3,10 +3,17 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "bin": {
+    "gitsee": "./bin/gitsee.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && vite build --ssr server/index.ts --outDir dist-server",
-    "start": "node dist-server/index.js",
+    "prepare": "npm run build",
+    "start": "node scripts/start.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

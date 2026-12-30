@@ -1,34 +1,49 @@
 # GitSee
 
-A playful web game that teaches Git and GitHub by animating every simulated command across five zones: **Working Folder**, **Staging Area**, **Local Repo**, **Stash**, and **Remote**.
+A playful multiplayer game that teaches Git and GitHub by animating every simulated command across five zones: **Working Folder**, **Staging Area**, **Local Repo**, **Stash**, and **Remote**.
 
-## Run on Your Local Network (LAN)
+## Needs
+
+- **Node.js 18+** (`node -v` to check)
+
+## Start in One Command
 
 ```bash
-npm install
-npm run build
+npx github:Mnthn2326/gitSee
+```
+
+Or clone and start (installs and builds automatically on first run):
+
+```bash
+git clone https://github.com/Mnthn2326/gitSee.git
+cd gitSee
 npm start
 ```
 
-The Node server binds to `0.0.0.0:3000`, creates one multiplayer room automatically, and prints:
-- The generated **room code**
-- Your **Local** and **LAN** URLs (`http://<your-ip>:3000`)
-- A scannable **QR code** in the terminal (also shown inside the **Room** panel)
+The server creates one room automatically, binds to `0.0.0.0`, picks the next free port if `3000` is busy, and prints the **room code**, **LAN address**, and a **QR code**.
 
-Friends on the same Wi-Fi just scan the QR code or open the LAN address, enter their name, pick a colour, and click **Join Room**. No accounts or cloud services required.
+> Tip: set a custom port with `PORT=4000 npx github:Mnthn2326/gitSee` (or `PORT=4000 npm start`).
+
+## How Friends Join
+
+1. Connect everyone to the **same Wi-Fi network** as the host computer.
+2. Scan the **QR code** (in the terminal or the **Room** panel) or open the printed **LAN URL** (e.g. `http://192.168.x.x:3000`).
+3. Enter a **name**, pick a **colour**, and click **Join Room**.
+
+Duplicate names are numbered automatically, and refreshing the page reconnects you right back into the room. No accounts or cloud services needed.
+
+## Wi-Fi Troubleshooting
+
+- **Can't open the LAN URL on a phone?** Make sure the phone and host computer are on the **exact same Wi-Fi** (not guest Wi-Fi or mobile data).
+- **Guest / public / campus Wi-Fi blocking devices?** Turn off **AP / client isolation**, or turn on your phone's hotspot and connect the host laptop and friends to it.
+- **Firewall blocking the port?** Allow Node.js (or the printed port, e.g. `3000`) for **Private networks** in Windows Defender Firewall, macOS Firewall, or `ufw`.
+- **Wrong IP printed?** If you have VPN or virtual adapters (Docker/WSL), try the other `LAN` address printed on startup, or check your Wi-Fi IPv4 address.
+- **Page says `http://` is not secure?** That's expected on a local network — GitSee works over plain HTTP without HTTPS.
 
 ## Development
 
 ```bash
-npm start      # Serve built app + WebSocket room server (in one terminal)
-npm run dev    # Start Vite dev server (proxies /api and /ws to localhost:3000)
+npm run dev    # Vite dev server (proxies /api and /ws to localhost:3000)
 npm test       # Run Vitest unit tests
 npm run build  # Type-check and build dist/ + dist-server/
 ```
-
-## How It Works
-
-- **Pure TypeScript Git engine (`src/engine/`):** Simulated Git with zero UI imports and zero shell execution. Every command returns `{ newState, events[], explanation }` (plus a friendly error on mistakes).
-- **Local Node + WebSocket server (`server/`):** Serves `dist/`, creates one room on startup, validates every WebSocket message, deduplicates player names, reconnects players after a refresh, and generates the LAN QR code.
-- **Animated SVG board (`src/components/`):** Uses Motion to animate events returned by the engine, with **Replay**, **Slow-mo (0.3×)**, and the searchable **Manual** panel.
-- **Command reference:** See [docs/commands.md](docs/commands.md).
