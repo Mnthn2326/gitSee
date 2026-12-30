@@ -6,6 +6,7 @@ import {
   runSwitch,
 } from '../commands/branching';
 import { createInitialState } from '../initialState';
+import { validateRoomMessage } from '../sanitize';
 import { getFileStatus } from '../status';
 import type { Commit, GitState } from '../types';
 
@@ -472,6 +473,69 @@ describe('branching & merging engine', () => {
       expect(activeRes.ok).toBe(false);
       expect(activeRes.newState).toBe(activeMerge);
       if (!activeRes.ok) expect(activeRes.error.message).toContain('already in progress');
+    });
+  });
+
+  describe('forbidden prototype branch names and sync impact', () => {
+    it('shows that forbidden branch keys cause validateRoomMessage COMMAND_SYNC to drop the sync', () => {
+      const base = createInitialState();
+      const tipId = base.branches.main;
+
+      for (const badBranch of ['__proto__', 'constructor', 'prototype']) {
+        const remote = {
+          ...base.remote,
+          branches: Object.defineProperty({ ...base.remote.branches }, badBranch, {
+            value: tipId,
+            enumerable: true,
+            configurable: true,
+          }),
+        };
+        const synced = validateRoomMessage({
+          type: 'COMMAND_SYNC',
+          roomCode: 'AB12CD',
+          player: {
+            id: 'p1',
+            name: 'Sam',
+            color: '#2563eb',
+            branch: 'main',
+            lastSeenAt: 1000,
+          },
+          remote,
+          entry: {
+            id: 'e1',
+            playerId: 'p1',
+            playerName: 'Sam',
+            color: '#2563eb',
+            command: `git push -u origin ${badBranch}`,
+            summary: `Sam pushed ${badBranch}`,
+            kind: 'command',
+            timestamp: 1000,
+          },
+        });
+        expect(synced).toBeNull();
+      }
+    });
+
+    it('rejects __proto__, constructor, prototype (and path segments) in git branch and git switch -c', () => {
+      const state = makeCleanState();
+      const forbidden = [
+        '__proto__',
+        'constructor',
+        'prototype',
+        'feat/__proto__',
+        'feat/constructor',
+        'feat/prototype',
+      ];
+
+      for (const name of forbidden) {
+        const branchRes = runBranch(state, [name], `git branch ${name}`);
+        expect(branchRes.ok).toBe(false);
+        expect(branchRes.newState).toBe(state);
+
+        const switchRes = runSwitch(state, ['-c', name], `git switch -c ${name}`);
+        expect(switchRes.ok).toBe(false);
+        expect(switchRes.newState).toBe(state);
+      }
     });
   });
 });

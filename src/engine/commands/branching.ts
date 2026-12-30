@@ -28,12 +28,15 @@ function formatList(items: string[]): string {
   return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
 }
 
+const FORBIDDEN_BRANCH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function isValidBranchName(name: string): boolean {
   if (!name || name === '@') return false;
   if (name.startsWith('-') || name.startsWith('.') || name.startsWith('/')) return false;
   if (name.endsWith('.') || name.endsWith('/') || name.endsWith('.lock')) return false;
   if (name.includes('..') || name.includes('//') || name.includes('@{')) return false;
   if (/[\s~^:?*[\\\x00-\x1f\x7f]/.test(name)) return false;
+  if (name.split('/').some((seg) => FORBIDDEN_BRANCH_SEGMENTS.has(seg))) return false;
   return true;
 }
 
