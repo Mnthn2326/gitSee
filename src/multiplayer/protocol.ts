@@ -21,6 +21,7 @@ export interface JoinedMessage {
   type: 'JOINED';
   roomCode: string;
   player: RoomPlayer;
+  sessionToken: string;
   renamedFrom?: string;
   room: RoomState;
 }

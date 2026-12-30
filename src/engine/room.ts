@@ -44,7 +44,7 @@ export interface RoomState {
 }
 
 export type RoomMessage =
-  | { type: 'JOIN'; roomCode: string; player: RoomPlayer }
+  | { type: 'JOIN'; roomCode: string; player: RoomPlayer; sessionToken?: string }
   | { type: 'LEAVE'; roomCode: string; playerId: string; timestamp?: number }
   | { type: 'REQUEST_SYNC'; roomCode: string; fromPlayerId: string }
   | { type: 'STATE_SYNC'; roomCode: string; room: RoomState }

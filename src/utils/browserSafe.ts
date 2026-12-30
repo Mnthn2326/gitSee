@@ -4,6 +4,7 @@ export interface SavedPlayerSession {
   color: string;
   avatar: string;
   roomCode: string;
+  sessionToken?: string;
 }
 
 const SESSION_STORAGE_KEY = 'gitsee-player-session';
@@ -97,6 +98,9 @@ export function loadSavedSession(): SavedPlayerSession | null {
       color: parsed.color,
       avatar: parsed.avatar,
       roomCode: parsed.roomCode,
+      ...(typeof parsed.sessionToken === 'string' && parsed.sessionToken.length >= 32
+        ? { sessionToken: parsed.sessionToken }
+        : {}),
     };
   } catch {
     return null;

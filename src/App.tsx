@@ -100,7 +100,7 @@ export function App() {
   const [terminalPrefill, setTerminalPrefill] = useState<{ id: number; text: string } | null>(null);
 
   const [savedSession] = useState(() => loadSavedSession());
-  const [selfId] = useState<string>(() => savedSession?.playerId ?? makeSafeId(8));
+  const [selfId, setSelfId] = useState<string>(() => savedSession?.playerId ?? makeSafeId(8));
   const [joined, setJoined] = useState(false);
   const [connectionState, setConnectionState] = useState<ConnectionState>('connecting');
   const [roomInfo, setRoomInfo] = useState<RoomInfoPayload | null>(null);
@@ -143,6 +143,8 @@ export function App() {
   const gitStateRef = useRef<GitState>(gitState);
   const profileRef = useRef<ProfileSettings>(profile);
   const savedSessionRef = useRef(savedSession);
+  const selfIdRef = useRef(selfId);
+  const sessionTokenRef = useRef<string | null>(savedSession?.sessionToken ?? null);
 
   useEffect(() => {
     roomRef.current = room;
@@ -220,7 +222,7 @@ export function App() {
         transportRef.current.send({
           type: 'LEAVE',
           roomCode: roomRef.current.code,
-          playerId: selfId,
+          playerId: selfIdRef.current,
           timestamp: Date.now(),
         });
       }
@@ -242,7 +244,7 @@ export function App() {
       }
       toastTimersRef.current.clear();
     };
-  }, [selfId]);
+  }, []);
 
   function pushFloatingReaction(reaction: RoomReaction) {
     setActiveReactions((prev) => {
@@ -259,16 +261,17 @@ export function App() {
       transportRef.current.send({
         type: 'LEAVE',
         roomCode: roomRef.current.code,
-        playerId: selfId,
+        playerId: selfIdRef.current,
         timestamp: Date.now(),
       });
     }
     clearSession();
     savedSessionRef.current = null;
+    sessionTokenRef.current = null;
     joinedRef.current = false;
     setJoined(false);
     pushToast({ tone: 'info', message: 'Left the room.' });
-  }, [selfId, pushToast]);
+  }, [pushToast]);
 
   const sendJoin = useCallback(
     (roomCode: string, playerName: string, color: string, avatar?: string) => {
@@ -277,7 +280,7 @@ export function App() {
       const chosenAvatar = avatar ?? profileRef.current.avatar;
 
       const player: RoomPlayer = {
-        id: selfId,
+        id: selfIdRef.current,
         name: safeName,
         color,
         avatar: chosenAvatar,
@@ -311,9 +314,14 @@ export function App() {
         return next;
       });
 
-      transportRef.current.send({ type: 'JOIN', roomCode, player });
+      const sessionToken = sessionTokenRef.current;
+      transportRef.current.send(
+        sessionToken
+          ? { type: 'JOIN', roomCode, player, sessionToken }
+          : { type: 'JOIN', roomCode, player },
+      );
     },
-    [selfId],
+    [],
   );
 
   const joinRoom = useCallback(
@@ -365,6 +373,9 @@ export function App() {
         setJoined(true);
 
         const canonical = msg.player;
+        selfIdRef.current = canonical.id;
+        setSelfId(canonical.id);
+        sessionTokenRef.current = msg.sessionToken;
         const nextEmail =
           profileRef.current.email === DEFAULT_FAKE_EMAIL
             ? makeFakeEmail(canonical.name)
@@ -396,20 +407,16 @@ export function App() {
           return next;
         });
 
-        saveSession({
-          playerId: selfId,
+        const nextSession = {
+          playerId: canonical.id,
           name: canonical.name,
           color: canonical.color,
           avatar: canonical.avatar ?? profileRef.current.avatar,
           roomCode: msg.roomCode,
-        });
-        savedSessionRef.current = {
-          playerId: selfId,
-          name: canonical.name,
-          color: canonical.color,
-          avatar: canonical.avatar ?? profileRef.current.avatar,
-          roomCode: msg.roomCode,
+          sessionToken: msg.sessionToken,
         };
+        saveSession(nextSession);
+        savedSessionRef.current = nextSession;
 
         if (msg.renamedFrom) {
           pushToast({
@@ -426,6 +433,11 @@ export function App() {
         }
       },
       onServerError: (message) => {
+        if (!joinedRef.current && /session token/i.test(message)) {
+          sessionTokenRef.current = null;
+          savedSessionRef.current = null;
+          clearSession();
+        }
         pushToast({ tone: 'error', message });
       },
       onReconnect: () => {
@@ -474,7 +486,7 @@ export function App() {
       transport.close();
       transportRef.current = null;
     };
-  }, [selfId, sendJoin, pushToast]);
+  }, [sendJoin, pushToast]);
 
   function handleSendReaction(emoji: string) {
     const now = Date.now();
