@@ -1,15 +1,20 @@
 import { MotionConfig } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConflictConfetti, FloatingReactions } from './components/CelebrationEffects';
-import { FileEditor } from './components/FileEditor';
 import { FileExplorer } from './components/FileExplorer';
 import { GitBoard, type ActiveAnimation } from './components/GitBoard';
-import { ManualPanel } from './components/ManualPanel';
 import { ProfileMenu } from './components/ProfileMenu';
 import { RightPanel, type RightTabId } from './components/RightPanel';
 import { StatusStrip } from './components/StatusStrip';
 import { TerminalInput, type TerminalLogEntry } from './components/TerminalInput';
 import { ToastStack, type ToastItem } from './components/ToastStack';
+
+const FileEditor = lazy(() =>
+  import('./components/FileEditor').then((m) => ({ default: m.FileEditor })),
+);
+const ManualPanel = lazy(() =>
+  import('./components/ManualPanel').then((m) => ({ default: m.ManualPanel })),
+);
 import {
   createInitialState,
   hasConflictMarkers as textHasConflictMarkers,
@@ -40,6 +45,7 @@ import {
 import { applyChaosTeammateEdit, getQuestProgress } from './engine/quests';
 import {
   applyRoomMessage,
+  processRoomMessage,
   withSyncedRemote,
   type RoomFeedEntry,
   type RoomPlayer,
@@ -470,30 +476,26 @@ export function App() {
     });
 
     const unsub = transport.subscribe((msg) => {
-      setRoom((prev) => {
-        if (!prev) return prev;
-        const next = applyRoomMessage(prev, msg);
-        roomRef.current = next;
-        setRoomInfo((info) =>
-          info ? { ...info, playerCount: Object.keys(next.players).length } : info,
-        );
-        if (next.remote !== prev.remote) {
-          setGitState((localPrev) => withSyncedRemote(localPrev, next.remote));
-        }
-        if (msg.type === 'REACTION') {
-          pushFloatingReaction(msg.reaction);
-        }
-        if (msg.type === 'COMMAND_SYNC') {
-          pushToast({
-            tone: msg.entry.kind === 'conflict' ? 'error' : 'info',
-            message: msg.entry.summary,
-          });
-          if (msg.resolvedAfterConflict) {
-            setConfettiKey((k) => k + 1);
-          }
-        }
-        return next;
-      });
+      const outcome = processRoomMessage(roomRef.current, msg);
+      if (!outcome.nextRoom) return;
+
+      roomRef.current = outcome.nextRoom;
+      setRoom(outcome.nextRoom);
+      setRoomInfo((info) => (info ? { ...info, playerCount: outcome.playerCount } : info));
+
+      if (outcome.remoteChanged) {
+        const nextRemote = outcome.nextRoom.remote;
+        setGitState((localPrev) => withSyncedRemote(localPrev, nextRemote));
+      }
+      if (outcome.reaction) {
+        pushFloatingReaction(outcome.reaction);
+      }
+      if (outcome.toast) {
+        pushToast(outcome.toast);
+      }
+      if (outcome.triggerConfetti) {
+        setConfettiKey((k) => k + 1);
+      }
     });
 
     transportRef.current = transport;
@@ -1256,12 +1258,14 @@ export function App() {
 
               {editingFile && Object.prototype.hasOwnProperty.call(gitState.working, editingFile) && (
                 <div className="editor-overlay">
-                  <FileEditor
-                    file={editingFile}
-                    content={gitState.working[editingFile] ?? ''}
-                    onSave={handleSaveFile}
-                    onClose={() => selectEditingFile(null)}
-                  />
+                  <Suspense fallback={null}>
+                    <FileEditor
+                      file={editingFile}
+                      content={gitState.working[editingFile] ?? ''}
+                      onSave={handleSaveFile}
+                      onClose={() => selectEditingFile(null)}
+                    />
+                  </Suspense>
                 </div>
               )}
             </div>
@@ -1346,11 +1350,15 @@ export function App() {
         </nav>
 
         {/* Searchable Command Manual */}
-        <ManualPanel
-          open={manualOpen}
-          onClose={() => setManualOpen(false)}
-          onTryCommand={handleTryCommand}
-        />
+        {manualOpen && (
+          <Suspense fallback={null}>
+            <ManualPanel
+              open={manualOpen}
+              onClose={() => setManualOpen(false)}
+              onTryCommand={handleTryCommand}
+            />
+          </Suspense>
+        )}
 
         {/* Bottom-right non-blocking Toasts (max 3, 4s auto-hide) */}
         <ToastStack toasts={toasts} onDismiss={dismissToast} />

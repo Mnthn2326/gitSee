@@ -344,6 +344,51 @@ export function applyRoomMessage(room: RoomState, message: RoomMessage): RoomSta
   }
 }
 
+export interface RoomTransitionResult {
+  nextRoom: RoomState | null;
+  remoteChanged: boolean;
+  playerCount: number;
+  reaction: RoomReaction | null;
+  toast: { tone: 'error' | 'info'; message: string } | null;
+  triggerConfetti: boolean;
+}
+
+/**
+ * Pure transition helper computing the next room state and any UI effects
+ * so React state setters never perform side effects inside updater callbacks.
+ */
+export function processRoomMessage(
+  prev: RoomState | null,
+  message: RoomMessage,
+): RoomTransitionResult {
+  if (!prev) {
+    return {
+      nextRoom: null,
+      remoteChanged: false,
+      playerCount: 0,
+      reaction: null,
+      toast: null,
+      triggerConfetti: false,
+    };
+  }
+
+  const next = applyRoomMessage(prev, message);
+  return {
+    nextRoom: next,
+    remoteChanged: next.remote !== prev.remote,
+    playerCount: Object.keys(next.players).length,
+    reaction: message.type === 'REACTION' ? message.reaction : null,
+    toast:
+      message.type === 'COMMAND_SYNC'
+        ? {
+            tone: message.entry.kind === 'conflict' ? 'error' : 'info',
+            message: message.entry.summary,
+          }
+        : null,
+    triggerConfetti: message.type === 'COMMAND_SYNC' && Boolean(message.resolvedAfterConflict),
+  };
+}
+
 export function withSyncedRemote(local: GitState, remote: RemoteState): GitState {
   return {
     ...local,
