@@ -4,10 +4,23 @@ export interface RoomPlayer {
   id: string;
   name: string;
   color: string;
+  avatar?: string;
   branch: string;
+  editingFile?: string;
   lastCommand?: string;
   lastSeenAt: number;
 }
+
+export interface RoomReaction {
+  id: string;
+  playerId: string;
+  playerName: string;
+  color: string;
+  emoji: string;
+  timestamp: number;
+}
+
+export const REACTION_EMOJIS = ['🎉', '🔥', '💡', '🤯', '❤️', '🙌'] as const;
 
 export interface RoomFeedEntry {
   id: string;
@@ -25,6 +38,7 @@ export interface RoomState {
   players: Record<string, RoomPlayer>;
   remote: RemoteState;
   feed: RoomFeedEntry[];
+  reactions?: RoomReaction[];
   conflictSeen: boolean;
   resolvedAfterConflict: boolean;
 }
@@ -34,6 +48,8 @@ export type RoomMessage =
   | { type: 'LEAVE'; roomCode: string; playerId: string; timestamp?: number }
   | { type: 'REQUEST_SYNC'; roomCode: string; fromPlayerId: string }
   | { type: 'STATE_SYNC'; roomCode: string; room: RoomState }
+  | { type: 'REACTION'; roomCode: string; reaction: RoomReaction }
+  | { type: 'EDITING'; roomCode: string; playerId: string; file: string | null; timestamp: number }
   | {
       type: 'COMMAND_SYNC';
       roomCode: string;
@@ -52,6 +68,40 @@ export function pickPlayerColor(name: string): string {
     sum += name.charCodeAt(i);
   }
   return PLAYER_COLORS[sum % PLAYER_COLORS.length];
+}
+
+/**
+ * Ensures a joining player's name is unique (case-insensitively) within the room,
+ * ignoring the player's own id so refreshes keep the exact same name.
+ */
+export function dedupePlayerName(
+  players: Record<string, RoomPlayer>,
+  desiredName: string,
+  selfId: string,
+  maxLength = 18,
+): { name: string; renamedFrom?: string } {
+  const taken = new Set<string>();
+  for (const player of Object.values(players)) {
+    if (player.id === selfId) continue;
+    taken.add(player.name.trim().toLowerCase());
+  }
+
+  const base = desiredName.trim().slice(0, maxLength);
+  if (!taken.has(base.toLowerCase())) {
+    return { name: base };
+  }
+
+  for (let n = 2; n <= 999; n += 1) {
+    const suffix = ` ${n}`;
+    const trimmedBase = base.slice(0, Math.max(1, maxLength - suffix.length)).trimEnd();
+    const candidate = `${trimmedBase}${suffix}`;
+    if (!taken.has(candidate.toLowerCase())) {
+      return { name: candidate, renamedFrom: base };
+    }
+  }
+
+  const fallback = `${base.slice(0, Math.max(1, maxLength - 4))} ${selfId.slice(0, 3)}`;
+  return { name: fallback, renamedFrom: base };
 }
 
 export function createRoomState(code: string, initialRemote: RemoteState, host?: RoomPlayer): RoomState {
@@ -259,6 +309,34 @@ export function applyRoomMessage(room: RoomState, message: RoomMessage): RoomSta
         conflictSeen: room.conflictSeen || Boolean(message.conflictSeen),
         resolvedAfterConflict:
           room.resolvedAfterConflict || Boolean(message.resolvedAfterConflict),
+      };
+    }
+    case 'REACTION': {
+      const existing = room.reactions ?? [];
+      if (existing.some((r) => r.id === message.reaction.id)) return room;
+      return {
+        ...room,
+        reactions: [message.reaction, ...existing].slice(0, 12),
+      };
+    }
+    case 'EDITING': {
+      const target = room.players[message.playerId];
+      if (!target) return room;
+      const updatedPlayer: RoomPlayer = {
+        ...target,
+        lastSeenAt: Math.max(target.lastSeenAt, message.timestamp),
+      };
+      if (message.file) {
+        updatedPlayer.editingFile = message.file;
+      } else {
+        delete updatedPlayer.editingFile;
+      }
+      return {
+        ...room,
+        players: {
+          ...room.players,
+          [message.playerId]: updatedPlayer,
+        },
       };
     }
     case 'REQUEST_SYNC':

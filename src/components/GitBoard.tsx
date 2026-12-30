@@ -27,6 +27,9 @@ interface GitBoardProps {
   animation: ActiveAnimation | null;
   slowMo: boolean;
   arrivedFiles: string[];
+  playerAvatar?: string;
+  playerColor?: string;
+  onSelectFile?: (file: string) => void;
 }
 
 const STATUS_META: Record<
@@ -80,6 +83,16 @@ const STATUS_META: Record<
   },
 };
 
+function truncateCardName(name: string, maxLen = 16): string {
+  if (name.length <= maxLen) return name;
+  return `…${name.slice(-(maxLen - 1))}`;
+}
+
+function truncateBranch(name: string, maxLen = 11): string {
+  if (name.length <= maxLen) return name;
+  return `${name.slice(0, maxLen - 1)}…`;
+}
+
 function FileCardSvg({
   x,
   y,
@@ -90,6 +103,7 @@ function FileCardSvg({
   stroke,
   dashed,
   highlight,
+  onClick,
 }: {
   x: number;
   y: number;
@@ -100,36 +114,61 @@ function FileCardSvg({
   stroke: string;
   dashed?: boolean;
   highlight?: 'copy' | 'ignored' | 'staged' | null;
+  onClick?: () => void;
 }) {
   return (
-    <g transform={`translate(${x}, ${y})`}>
+    <g
+      transform={`translate(${x}, ${y})`}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `Edit ${name}` : undefined}
+      style={onClick ? { cursor: 'pointer' } : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+    >
+      <title>{name}</title>
       <rect
         width={CARD_W}
         height={CARD_H}
-        rx={10}
+        rx={12}
         fill="#ffffff"
-        stroke={highlight === 'copy' ? '#2ca26c' : highlight === 'ignored' ? '#dc5b6c' : stroke}
-        strokeWidth={highlight ? 2.4 : 1.5}
+        stroke={
+          highlight === 'copy'
+            ? '#0ea564'
+            : highlight === 'ignored'
+              ? '#e11d48'
+              : stroke || '#182230'
+        }
+        strokeWidth={highlight ? 3 : 2.2}
         strokeDasharray={dashed ? '5 4' : undefined}
       />
       <g transform="translate(11, 13)">
         <path
-          d="M0 2C0 0.9 0.9 0 2 0H11L16 5V21C16 22.1 15.1 23 14 23H2C0.9 23 0 22.1 0 21V2Z"
+          d="M0 2C0 0.9 0.9 0 2 0H11L16 5V21C16 22.1 15.1 23 14 23H2C0.9 23 0.9 22.1 0 21V2Z"
           fill={badgeBg}
-          stroke={stroke}
-          strokeWidth={1.2}
+          stroke="#182230"
+          strokeWidth={1.6}
         />
-        <path d="M11 0V5H16" fill="none" stroke={stroke} strokeWidth={1.2} />
+        <path d="M11 0V5H16" fill="none" stroke="#182230" strokeWidth={1.6} />
       </g>
       <text
         x={35}
         y={24}
-        fontFamily="JetBrains Mono, ui-monospace, monospace"
-        fontSize={12.5}
+        fontFamily="'Recursive Variable', ui-monospace, monospace"
+        fontSize={11.5}
         fontWeight={700}
         fill="#182230"
       >
-        {name}
+        {truncateCardName(name)}
       </text>
       <rect x={35} y={30} width={badgeText.length * 5.6 + 14} height={14} rx={7} fill={badgeBg} />
       <text
@@ -185,7 +224,15 @@ function getRecentCommits(
   return result;
 }
 
-export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitBoardProps) {
+export function GitBoard({
+  displayState,
+  animation,
+  slowMo,
+  arrivedFiles,
+  playerAvatar,
+  playerColor,
+  onSelectFile,
+}: GitBoardProps) {
   const workingStatusState = animation ? animation.fromState : displayState;
   const workingFiles = Object.keys(workingStatusState.working).sort();
   const baseStagingFiles = animation
@@ -297,19 +344,21 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
               y={ZONE_Y}
               width={ZONE_W}
               height={ZONE_H}
-              rx={16}
+              rx={18}
               fill={zone.fill}
-              stroke={zone.stroke}
-              strokeWidth={1.8}
+              stroke="#182230"
+              strokeWidth={2.8}
             />
             <path
-              d={`M ${zone.x} ${ZONE_Y + 16} Q ${zone.x} ${ZONE_Y} ${zone.x + 16} ${ZONE_Y} H ${zone.x + ZONE_W - 16} Q ${zone.x + ZONE_W} ${ZONE_Y} ${zone.x + ZONE_W} ${ZONE_Y + 16} V ${ZONE_Y + 56} H ${zone.x} Z`}
+              d={`M ${zone.x} ${ZONE_Y + 18} Q ${zone.x} ${ZONE_Y} ${zone.x + 18} ${ZONE_Y} H ${zone.x + ZONE_W - 18} Q ${zone.x + ZONE_W} ${ZONE_Y} ${zone.x + ZONE_W} ${ZONE_Y + 18} V ${ZONE_Y + 56} H ${zone.x} Z`}
               fill={zone.headerFill}
+              stroke="#182230"
+              strokeWidth={2.4}
             />
             <text
               x={zone.x + 14}
               y={ZONE_Y + 25}
-              fontFamily="Inter, system-ui, sans-serif"
+              fontFamily="'Shantell Sans', system-ui, sans-serif"
               fontSize={13.5}
               fontWeight={800}
               fill={zone.text}
@@ -318,12 +367,12 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
             </text>
             <text
               x={zone.x + 14}
-              y={ZONE_Y + 43}
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fontSize={10.5}
+              y={ZONE_Y + 44}
+              fontFamily="'Recursive Variable', ui-monospace, monospace"
+              fontSize={10}
               fontWeight={600}
               fill={zone.text}
-              opacity={0.82}
+              opacity={0.9}
             >
               {zone.subtitle}
             </text>
@@ -331,7 +380,7 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
         ))}
 
         {/* Zone 1: Working Folder files */}
-        {workingFiles.map((file, idx) => {
+        {workingFiles.slice(0, 4).map((file, idx) => {
           const status = getFileStatus(workingStatusState, file);
           const meta = STATUS_META[status];
           const isIgnoredHit = ignoredFiles.has(file);
@@ -366,10 +415,24 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
                 stroke={meta.border}
                 dashed={meta.dashed}
                 highlight={isIgnoredHit ? 'ignored' : isCopySource ? 'copy' : null}
+                onClick={onSelectFile ? () => onSelectFile(file) : undefined}
               />
             </motion.g>
           );
         })}
+        {workingFiles.length > 4 && (
+          <text
+            x={workingZone.x + ZONE_W / 2}
+            y={ZONE_Y + ZONE_H - 12}
+            textAnchor="middle"
+            fontFamily="JetBrains Mono, ui-monospace, monospace"
+            fontSize={10}
+            fontWeight={600}
+            fill="#8b5709"
+          >
+            +{workingFiles.length - 4} more in explorer ↓
+          </text>
+        )}
 
         {/* Zone 2: Staging Area files */}
         {visibleStagingFiles.length === 0 ? (
@@ -414,59 +477,92 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
 
         {/* Zone 3: Local Repo */}
         <g transform={`translate(${localZone.x + ZONE_W / 2}, ${ZONE_Y + 86})`}>
-          <rect x={-66} y={-14} width={132} height={24} rx={12} fill="#1d4ed8" />
+          <title>{`HEAD → ${displayState.headBranch}`}</title>
+          <rect
+            x={-84}
+            y={-14}
+            width={168}
+            height={26}
+            rx={13}
+            fill={playerColor ?? '#1d4ed8'}
+            stroke="#182230"
+            strokeWidth={2}
+          />
           <text
-            x={0}
-            y={2}
+            x={playerAvatar ? 12 : 0}
+            y={3}
             textAnchor="middle"
-            fontFamily="JetBrains Mono, ui-monospace, monospace"
-            fontSize={10.5}
+            fontFamily="'Recursive Variable', ui-monospace, monospace"
+            fontSize={10}
             fontWeight={700}
             fill="#ffffff"
           >
-            HEAD → {displayState.headBranch}
+            HEAD → {truncateBranch(displayState.headBranch, 10)}
           </text>
+          {playerAvatar && (
+            <g transform="translate(-69, -1)">
+              <circle cx={0} cy={0} r={10} fill="#ffffff" stroke="#182230" strokeWidth={1.6} />
+              <text x={0} y={4} textAnchor="middle" fontSize={11}>
+                {playerAvatar}
+              </text>
+            </g>
+          )}
 
           {localBranches.length > 1 && (
             <text
               x={0}
               y={26}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fontSize={9.5}
+              fontFamily="'Recursive Variable', ui-monospace, monospace"
+              fontSize={9}
               fill="#3b5f9e"
             >
-              Branches: {localBranches.slice(0, 3).join(', ')}
+              <title>{`Branches: ${localBranches.join(', ')}`}</title>
+              {localBranches.length} branches ({truncateBranch(localBranches[0], 10)})
             </text>
           )}
 
           {recentLocalCommits.map((commit, idx) => {
             const cy = 58 + idx * 62;
             const isHead = idx === 0;
+            const nodeColor = commit.authorColor ?? (isHead ? '#3b82f6' : '#93c5fd');
+            const nodeStroke = '#182230';
+            const dotAvatar = commit.authorAvatar;
             return (
               <g key={commit.id}>
+                <title>
+                  {commit.id} · {commit.message} — by {commit.author}
+                </title>
                 {idx > 0 && (
-                  <line x1={0} y1={cy - 44} x2={0} y2={cy - 18} stroke="#60a5fa" strokeWidth={2} />
+                  <line x1={0} y1={cy - 44} x2={0} y2={cy - 18} stroke="#60a5fa" strokeWidth={2.2} />
                 )}
                 <circle
                   cx={0}
                   cy={cy}
                   r={isHead ? 18 : 14}
-                  fill={isHead ? '#3b82f6' : '#93c5fd'}
-                  stroke="#1d4ed8"
-                  strokeWidth={isHead ? 2.4 : 1.5}
+                  fill={nodeColor}
+                  stroke={nodeStroke}
+                  strokeWidth={isHead ? 2.4 : 1.8}
                 />
                 <text
                   x={0}
                   y={cy + 3.5}
                   textAnchor="middle"
-                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fontFamily="'Recursive Variable', ui-monospace, monospace"
                   fontSize={isHead ? 8.5 : 7.5}
                   fontWeight={700}
-                  fill={isHead ? '#ffffff' : '#1e3a8a'}
+                  fill={isHead || commit.authorColor ? '#ffffff' : '#1e3a8a'}
                 >
                   {commit.id.slice(0, 5)}
                 </text>
+                {dotAvatar && (
+                  <g transform={`translate(${isHead ? 16 : 13}, ${cy - (isHead ? 14 : 11)})`}>
+                    <circle cx={0} cy={0} r={9} fill="#ffffff" stroke="#182230" strokeWidth={1.5} />
+                    <text x={0} y={3.5} textAnchor="middle" fontSize={10}>
+                      {dotAvatar}
+                    </text>
+                  </g>
+                )}
                 <text
                   x={0}
                   y={cy + (isHead ? 31 : 27)}
@@ -482,6 +578,19 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
                 >
                   {commit.message.length > 20 ? `${commit.message.slice(0, 19)}…` : commit.message}
                 </text>
+                {isHead && (
+                  <text
+                    x={0}
+                    y={cy + 43}
+                    textAnchor="middle"
+                    fontFamily="Inter, system-ui, sans-serif"
+                    fontSize={9}
+                    fontWeight={600}
+                    fill={commit.authorColor ?? '#3b5f9e'}
+                  >
+                    by {commit.author}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -574,19 +683,34 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
             >
               origin/{remoteBranches[0] ?? 'main'}
             </text>
-            <line x1={0} y1={-34} x2={0} y2={-18} stroke="#c23b4f" strokeWidth={2} />
-            <circle cx={0} cy={0} r={18} fill="#e05b6c" stroke="#b02f42" strokeWidth={2.5} />
+            <line x1={0} y1={-34} x2={0} y2={-18} stroke="#182230" strokeWidth={2} />
+            <circle
+              cx={0}
+              cy={0}
+              r={18}
+              fill={remoteCommit.authorColor ?? '#e05b6c'}
+              stroke="#182230"
+              strokeWidth={2.5}
+            />
             <text
               x={0}
               y={4}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
+              fontFamily="'Recursive Variable', ui-monospace, monospace"
               fontSize={8.5}
               fontWeight={700}
               fill="#ffffff"
             >
               {remoteCommit.id.slice(0, 5)}
             </text>
+            {remoteCommit.authorAvatar && (
+              <g transform="translate(16, -14)">
+                <circle cx={0} cy={0} r={9} fill="#ffffff" stroke="#182230" strokeWidth={1.5} />
+                <text x={0} y={3.5} textAnchor="middle" fontSize={10}>
+                  {remoteCommit.authorAvatar}
+                </text>
+              </g>
+            )}
             <text
               x={0}
               y={34}
@@ -602,7 +726,18 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
             </text>
             <text
               x={0}
-              y={52}
+              y={50}
+              textAnchor="middle"
+              fontFamily="Inter, system-ui, sans-serif"
+              fontSize={9.5}
+              fontWeight={600}
+              fill={remoteCommit.authorColor ?? '#a85160'}
+            >
+              by {remoteCommit.author}
+            </text>
+            <text
+              x={0}
+              y={65}
               textAnchor="middle"
               fontFamily="JetBrains Mono, ui-monospace, monospace"
               fontSize={9.5}
@@ -612,7 +747,7 @@ export function GitBoard({ displayState, animation, slowMo, arrivedFiles }: GitB
             </text>
 
             {latestPr && (
-              <g transform="translate(-76, 74)">
+              <g transform="translate(-76, 82)">
                 <rect
                   width={152}
                   height={44}
