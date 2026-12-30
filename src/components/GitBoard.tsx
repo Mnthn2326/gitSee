@@ -1,9 +1,19 @@
 import { motion } from 'motion/react';
+import { Suspense, lazy } from 'react';
 import { getFileStatus, type EngineEvent, type FileStatus, type GitState } from '../engine';
-import { BasicsAnimations } from './animations/BasicsAnimations';
-import { BranchingAnimations } from './animations/BranchingAnimations';
-import { RemoteGithubAnimations } from './animations/RemoteGithubAnimations';
-import { UndoStashAnimations } from './animations/UndoStashAnimations';
+
+const BasicsAnimations = lazy(() =>
+  import('./animations/BasicsAnimations').then((m) => ({ default: m.BasicsAnimations })),
+);
+const BranchingAnimations = lazy(() =>
+  import('./animations/BranchingAnimations').then((m) => ({ default: m.BranchingAnimations })),
+);
+const RemoteGithubAnimations = lazy(() =>
+  import('./animations/RemoteGithubAnimations').then((m) => ({ default: m.RemoteGithubAnimations })),
+);
+const UndoStashAnimations = lazy(() =>
+  import('./animations/UndoStashAnimations').then((m) => ({ default: m.UndoStashAnimations })),
+);
 import {
   CARD_H,
   CARD_OFFSET_X,
@@ -846,7 +856,7 @@ export function GitBoard({
 
         {/* Swarm-built event animations (strictly driven by animation.events) */}
         {animation && (
-          <>
+          <Suspense fallback={null}>
             <BasicsAnimations
               animationId={animation.id}
               events={animation.events}
@@ -875,7 +885,7 @@ export function GitBoard({
               toState={animation.toState}
               slowMo={slowMo}
             />
-          </>
+          </Suspense>
         )}
 
         {/* Top bridge callout for git add */}
